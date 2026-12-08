@@ -92,39 +92,84 @@
         var dropRef   = useRef(null);
 
         useEffect(function () {
+            var ownerDoc = (anchorRef.current && anchorRef.current.ownerDocument) ? anchorRef.current.ownerDocument : document;
+            var ownerWin = ownerDoc.defaultView || window;
+
             function position() {
                 if (!anchorRef.current) { return; }
                 var rect = anchorRef.current.getBoundingClientRect();
+                var offsetTop = 0;
+                var offsetLeft = 0;
+                if (ownerDoc !== document && ownerWin.frameElement) {
+                    var frameRect = ownerWin.frameElement.getBoundingClientRect();
+                    offsetTop  = frameRect.top;
+                    offsetLeft = frameRect.left;
+                }
                 var minW = Math.max(rect.width, 320);
-                var left = rect.left;
+                var left = rect.left + offsetLeft;
+                var top  = rect.bottom + offsetTop + 4;
                 if (left + minW > window.innerWidth - 12) {
                     left = Math.max(0, window.innerWidth - minW - 12);
                 }
-                setStyle({ position: 'fixed', top: rect.bottom + 4, left: left, minWidth: minW, zIndex: 999999 });
+                setStyle({ position: 'fixed', top: top, left: left, minWidth: minW, zIndex: 999999 });
             }
             position();
             window.addEventListener('scroll', position, true);
             window.addEventListener('resize', position);
+            if (ownerWin !== window) {
+                ownerWin.addEventListener('scroll', position, true);
+                ownerWin.addEventListener('resize', position);
+            }
             return function () {
                 window.removeEventListener('scroll', position, true);
                 window.removeEventListener('resize', position);
+                if (ownerWin !== window) {
+                    ownerWin.removeEventListener('scroll', position, true);
+                    ownerWin.removeEventListener('resize', position);
+                }
             };
         }, [anchorRef]);
 
         useEffect(function () {
+            var ownerDoc = (anchorRef.current && anchorRef.current.ownerDocument) ? anchorRef.current.ownerDocument : document;
+
             function handleClick(e) {
-                if (dropRef.current  && !dropRef.current.contains(e.target) &&
-                    anchorRef.current && !anchorRef.current.contains(e.target)) {
-                    onClose();
-                }
+                if (dropRef.current && dropRef.current.contains(e.target)) { return; }
+                if (anchorRef.current && anchorRef.current.contains(e.target)) { return; }
+                onClose();
             }
-            document.addEventListener('mousedown', handleClick);
-            return function () { document.removeEventListener('mousedown', handleClick); };
+            function handleKey(e) {
+                if (e.key === 'Escape') { onClose(); }
+            }
+            document.addEventListener('mousedown', handleClick, true);
+            document.addEventListener('keydown', handleKey);
+            if (ownerDoc !== document) {
+                ownerDoc.addEventListener('mousedown', handleClick, true);
+                ownerDoc.addEventListener('keydown', handleKey);
+            }
+            return function () {
+                document.removeEventListener('mousedown', handleClick, true);
+                document.removeEventListener('keydown', handleKey);
+                if (ownerDoc !== document) {
+                    ownerDoc.removeEventListener('mousedown', handleClick, true);
+                    ownerDoc.removeEventListener('keydown', handleKey);
+                }
+            };
         }, [onClose, anchorRef]);
 
         return createPortal(
             el('div', { ref: dropRef, style: style, className: 'dgb-post-select-dropdown' },
-                props.children
+                props.children,
+                el('div', {
+                    className: 'dgb-post-select-footer',
+                    style: { display: 'flex', justifyContent: 'flex-end', padding: '6px 8px', borderTop: '1px solid #e0e0e0', background: '#f8f9fa' }
+                },
+                    el('button', {
+                        type: 'button',
+                        className: 'button button-small button-primary',
+                        onClick: function (e) { e.stopPropagation(); onClose(); }
+                    }, 'Done')
+                )
             ),
             document.body
         );
@@ -442,8 +487,10 @@
             function renderField(f, row, rowIndex) {
                 var ft = FIELD_TYPES[f.type];
                 if (!ft) { return null; }
+                var helpText = f.help || f.instructions || '';
                 var fp = Object.assign({}, f, {
                     label: layout === 'table' ? '' : f.label,
+                    help: (f.type === 'text' || f.type === 'select') ? helpText : undefined,
                     value: row[f.name],
                     onChange: function (v) {
                         var nr = rows.slice();
@@ -453,6 +500,12 @@
                     }
                 });
                 if (f.type === 'select') { fp.options = f.options; }
+                if (helpText && f.type !== 'text' && f.type !== 'select') {
+                    return el('div', { className: 'dgb-repeater-field-wrap' },
+                        el(ft.component, fp),
+                        el('p', { className: 'components-base-control__help dgb-field-help', style: { marginTop: '4px', marginBottom: 0, fontSize: '12px', color: '#757575' } }, helpText)
+                    );
+                }
                 return el(ft.component, fp);
             }
 
@@ -765,6 +818,34 @@
         getDefault: function (f) { return f.multiple ? [] : null; }
     };
 
+    /* -- shared post-select fetcher (falls back to awx/v1/posts for CPTs without show_in_rest) -- */
+    function fetchPostsForSelect(post_type, rest_base, searchParams, taxFilters) {
+        var builtinPost = { post: 'posts', page: 'pages', attachment: 'media' };
+        var canUseWpV2  = !!rest_base || !!builtinPost[post_type];
+
+        function fetchDgbFallback() {
+            var dgbParams = new URLSearchParams({
+                post_type: post_type || 'post',
+                per_page: searchParams.get('per_page') || '20'
+            });
+            if (searchParams.get('search')) {
+                dgbParams.set('search', searchParams.get('search'));
+            }
+            if (taxFilters && Object.keys(taxFilters).length > 0) {
+                dgbParams.set('tax_filters', JSON.stringify(taxFilters));
+            }
+            return apiFetch({ path: '/awx/v1/posts?' + dgbParams.toString() });
+        }
+
+        if (!canUseWpV2) {
+            return fetchDgbFallback();
+        }
+
+        var endpoint = rest_base ? rest_base : builtinPost[post_type];
+        return apiFetch({ path: '/wp/v2/' + endpoint + '?' + searchParams.toString() })
+            .catch(function () { return fetchDgbFallback(); });
+    }
+
     /* -- filtered-post-select --------------------------------------- */
     FIELD_TYPES['filtered-post-select'] = {
         component: function FilteredPostSelectField(p) {
@@ -822,11 +903,16 @@
                 var params = new URLSearchParams({ per_page: 20, _fields: 'id,title,link' });
                 if (term) { params.set('search', term); }
 
+                var taxFilters = {};
+
                 fixedDefs.forEach(function (fd) {
                     var key  = fd.taxonomy === 'category' ? 'categories' : fd.taxonomy === 'post_tag' ? 'tags' : fd.taxonomy;
                     var nums = fd.terms.map(function (t) { return t.id !== undefined ? t.id : t.slug; })
                                        .filter(function (v) { return typeof v === 'number'; });
-                    if (nums.length > 0) { params.set(key, nums.join(',')); }
+                    if (nums.length > 0) {
+                        params.set(key, nums.join(','));
+                        taxFilters[fd.taxonomy] = nums;
+                    }
                 });
 
                 interactiveDefs.forEach(function (fd) {
@@ -835,14 +921,18 @@
                     var key = fd.taxonomy === 'category' ? 'categories' : fd.taxonomy === 'post_tag' ? 'tags' : fd.taxonomy;
                     if (typeof val === 'number' || !isNaN(val)) {
                         params.set(key, String(val));
+                        taxFilters[fd.taxonomy] = [parseInt(val, 10)];
                     } else {
                         var opts  = termOpts[fd.taxonomy] || [];
                         var match = opts.filter(function (t) { return t.slug === val || String(t.id) === String(val); })[0];
-                        if (match) { params.set(key, String(match.id)); }
+                        if (match) {
+                            params.set(key, String(match.id));
+                            taxFilters[fd.taxonomy] = [match.id];
+                        }
                     }
                 });
 
-                apiFetch({ path: '/wp/v2/' + postEndpoint + '?' + params.toString() })
+                fetchPostsForSelect(post_type, p.rest_base, params, taxFilters)
                     .then(function (posts) {
                         setResults(posts.map(function (post) {
                             return { id: post.id, title: post.title ? (post.title.rendered || post.title) : '#' + post.id, url: post.link || '' };
@@ -990,7 +1080,7 @@
                 setLoading(true);
                 var params = new URLSearchParams({ per_page: 20, orderby: 'relevance', _fields: 'id,title,link' });
                 if (term) { params.set('search', term); }
-                apiFetch({ path: '/wp/v2/' + endpoint + '?' + params.toString() })
+                fetchPostsForSelect(post_type, p.rest_base, params, null)
                     .then(function (posts) {
                         setResults(posts.map(function (post) {
                             return { id: post.id, title: post.title ? (post.title.rendered || post.title) : '#' + post.id, url: post.link || '' };
@@ -1471,10 +1561,13 @@
 
                         var val = getFieldValue(props.attributes, field);
 
+                        var helpText = field.help || field.instructions || '';
+                        var hasNativeHelp = (field.type === 'text' || field.type === 'select');
+
                         var fp = Object.assign({}, field.validation || {}, {
                             label:       field.label,
                             placeholder: field.placeholder,
-                            help:        field.help,
+                            help:        hasNativeHelp ? helpText : undefined,
                             value:       val,
                             onChange:    function (newVal) {
                                 setFieldValue(props.setAttributes, props.attributes, field, newVal);
@@ -1517,7 +1610,11 @@
                             key: (keyPrefix || '') + (field.attr_name || field.name),
                             className: 'dgb-field dgb-field-' + field.type
                         },
-                            el(ft.component, fp)
+                            el(ft.component, fp),
+                            (!hasNativeHelp && helpText) ? el('p', {
+                                className: 'components-base-control__help dgb-field-help',
+                                style: { marginTop: '6px', marginBottom: 0, fontSize: '12px', color: '#757575' }
+                            }, helpText) : null
                         );
                     }
 

@@ -282,3 +282,70 @@ require_once __DIR__ . '/lib/class-pattern-bridge.php';
 require_once __DIR__ . '/lib/class-wal-engine.php';
 require_once __DIR__ . '/lib/class-core-blocks-seeder.php';
 
+// 7. Authenticated Editor REST Endpoint for post-select / filtered-post-select
+// Supports CPTs with show_in_rest => false or non-standard rest_base without exposing them publicly.
+\add_action('rest_api_init', function () {
+    \register_rest_route('awx/v1', '/posts', [
+        'methods'             => \WP_REST_Server::READABLE,
+        'permission_callback' => function () {
+            return \current_user_can('edit_posts');
+        },
+        'callback'            => function (\WP_REST_Request $request) {
+            $post_type = \sanitize_key($request->get_param('post_type') ?: 'post');
+            if (!\post_type_exists($post_type)) {
+                return new \WP_Error('invalid_post_type', 'Invalid post type.', ['status' => 400]);
+            }
+
+            $per_page = max(1, min(100, (int) ($request->get_param('per_page') ?: 20)));
+            $search   = \sanitize_text_field((string) $request->get_param('search'));
+
+            $args = [
+                'post_type'      => $post_type,
+                'post_status'    => 'publish',
+                'posts_per_page' => $per_page,
+                'no_found_rows'  => true,
+            ];
+            if ($search !== '') {
+                $args['s'] = $search;
+            }
+
+            $tax_raw = $request->get_param('tax_filters');
+            if (!empty($tax_raw)) {
+                $decoded = is_string($tax_raw) ? json_decode($tax_raw, true) : $tax_raw;
+                if (is_array($decoded)) {
+                    $tax_query = [];
+                    foreach ($decoded as $tax => $terms) {
+                        $tax = \sanitize_key((string) $tax);
+                        if ($tax === '' || empty($terms)) {
+                            continue;
+                        }
+                        $term_ids = array_filter(array_map('intval', (array) $terms));
+                        if (!empty($term_ids)) {
+                            $tax_query[] = [
+                                'taxonomy' => $tax,
+                                'field'    => 'term_id',
+                                'terms'    => $term_ids,
+                            ];
+                        }
+                    }
+                    if (!empty($tax_query)) {
+                        $args['tax_query'] = $tax_query;
+                    }
+                }
+            }
+
+            $posts = \get_posts($args);
+            $out   = [];
+            foreach ($posts as $p) {
+                $out[] = [
+                    'id'    => (int) $p->ID,
+                    'title' => ['rendered' => \get_the_title($p)],
+                    'link'  => \get_permalink($p) ?: '',
+                ];
+            }
+
+            return \rest_ensure_response($out);
+        },
+    ]);
+});
+
