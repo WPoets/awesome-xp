@@ -920,9 +920,17 @@ class BlockLibrary
         );
 
         $attr_type = isset($type_map[$type]) ? $type_map[$type] : 'string';
+        $is_multiple = !empty($field['multiple']) && $field['multiple'] !== 'false';
 
-        // Allow object, null, string, and number for object types in Gutenberg REST schema validation
-        if ($attr_type === 'object') {
+        // Multi-select post/file fields store arrays, while single mode stores objects/IDs;
+        // taxonomy-select normally stores arrays but may carry legacy string/numeric term IDs.
+        if (in_array($type, array('post-select', 'file', 'taxonomy-select'), true)) {
+            $config = array('type' => array('array', 'object', 'null', 'string', 'number'));
+            if ($type !== 'taxonomy-select' && $is_multiple) {
+                $attr_type = 'array';
+            }
+        } elseif ($attr_type === 'object') {
+            // Allow object, null, string, and number for object types in Gutenberg REST schema validation
             $config = array('type' => array('object', 'null', 'string', 'number'));
         } else {
             $config = array('type' => $attr_type);

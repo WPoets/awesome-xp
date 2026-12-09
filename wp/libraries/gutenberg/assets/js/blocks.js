@@ -1196,12 +1196,28 @@
                 searchTimer.current = setTimeout(function () { loadTerms(term); }, 350);
             }
 
-            function isChecked(id) { return selected.some(function (t) { return t.id === id; }); }
+            function getTermId(t) {
+                return (t && typeof t === 'object') ? t.id : t;
+            }
+
+            function getTermLabel(t) {
+                if (t && typeof t === 'object') {
+                    return t.name || ('#' + t.id);
+                }
+                var match = terms.filter(function (term) {
+                    return String(term.id) === String(t) || term.slug === String(t);
+                })[0];
+                return match ? match.name : ('#' + t);
+            }
+
+            function isChecked(id) {
+                return selected.some(function (t) { return String(getTermId(t)) === String(id); });
+            }
 
             function toggle(term) {
                 if (multiple) {
                     onChange(isChecked(term.id)
-                        ? selected.filter(function (t) { return t.id !== term.id; })
+                        ? selected.filter(function (t) { return String(getTermId(t)) !== String(term.id); })
                         : selected.concat([{ id: term.id, name: term.name, slug: term.slug }]));
                 } else {
                     onChange(isChecked(term.id) ? [] : [{ id: term.id, name: term.name, slug: term.slug }]);
@@ -1229,9 +1245,10 @@
                 el('label', { className: 'components-base-control__label' }, label),
                 selected.length > 0 ? el('div', { className: 'dgb-taxonomy-selected' },
                     selected.map(function (t) {
-                        return el('span', { key: t.id, className: 'dgb-taxonomy-badge' },
-                            t.name,
-                            el('button', { className: 'dgb-taxonomy-badge-remove', onClick: function () { onChange(selected.filter(function (s) { return s.id !== t.id; })); } }, '\u00d7')
+                        var tid = getTermId(t);
+                        return el('span', { key: tid, className: 'dgb-taxonomy-badge' },
+                            getTermLabel(t),
+                            el('button', { className: 'dgb-taxonomy-badge-remove', onClick: function () { onChange(selected.filter(function (s) { return String(getTermId(s)) !== String(tid); })); } }, '\u00d7')
                         );
                     })
                 ) : null,
