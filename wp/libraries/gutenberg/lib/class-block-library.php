@@ -186,16 +186,11 @@ class BlockLibrary
         $path      = $css_dir . $file_name;
         $url       = $css_url . $file_name;
 
-        // Write file if missing
-        if (!file_exists($path)) {
-            $written = @file_put_contents($path, $final_css, LOCK_EX);
-            if ($written === false) {
-                error_log("DynamicGutenbergBlocks: Failed to write compiled CSS to {$path}");
-            }
+        // Write file if missing; only prune superseded files when the current file exists on disk.
+        $asset_ready = $this->write_compiled_asset($path, $final_css, 'CSS');
+        if ($asset_ready) {
+            $this->cleanup_stale_assets($slug, 'css', $hash);
         }
-
-        // Garbage collection: clean up older superseded hash files for this slug
-        $this->cleanup_stale_assets($slug, 'css', $hash);
 
         $style_deps = array('awx-cascade-layers');
         if (function_exists('wp_style_is') && wp_style_is('awesome-css', 'registered')) {
@@ -249,16 +244,11 @@ class BlockLibrary
         $path      = $js_dir . $file_name;
         $url       = $js_url . $file_name;
 
-        // Write file if missing
-        if (!file_exists($path)) {
-            $written = @file_put_contents($path, $raw_js, LOCK_EX);
-            if ($written === false) {
-                error_log("DynamicGutenbergBlocks: Failed to write compiled JS to {$path}");
-            }
+        // Write file if missing; only prune superseded files when the current file exists on disk.
+        $asset_ready = $this->write_compiled_asset($path, $raw_js, 'JS');
+        if ($asset_ready) {
+            $this->cleanup_stale_assets($slug, 'js', $hash);
         }
-
-        // Garbage collection: clean up older superseded hash files for this slug
-        $this->cleanup_stale_assets($slug, 'js', $hash);
 
         $js_deps = array();
         if (!empty($config['script_deps']) && is_array($config['script_deps'])) {
@@ -275,6 +265,66 @@ class BlockLibrary
     }
 
     /**
+     * Write a compiled CSS/JS asset to disk if missing, guarding against unwritable directories.
+     *
+     * @param string $path Destination file path
+     * @param string $content File contents
+     * @param string $label Human-readable asset label ('CSS' or 'JS')
+     * @return bool True if the file exists or was written successfully
+     */
+    private function write_compiled_asset($path, $content, $label = 'asset')
+    {
+        if (file_exists($path)) {
+            return true;
+        }
+
+        $dir       = dirname($path);
+        $is_stream = function_exists('wp_is_stream') && wp_is_stream($path);
+
+        if (!$is_stream && (!is_dir($dir) || !is_writable($dir))) {
+            error_log("DynamicGutenbergBlocks: Failed to write compiled {$label} to {$path} (directory not writable)");
+            return false;
+        }
+
+        $flags   = $is_stream ? 0 : LOCK_EX;
+        $written = @file_put_contents($path, $content, $flags);
+        if ($written === false) {
+            error_log("DynamicGutenbergBlocks: Failed to write compiled {$label} to {$path}");
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Unlink matching asset files in a writable directory, optionally preserving one filename.
+     *
+     * @param string $dir Base directory
+     * @param string $glob_pattern Filename glob pattern relative to $dir
+     * @param string $preserve_file Filename to keep
+     */
+    private function unlink_matching_assets($dir, $glob_pattern, $preserve_file = '')
+    {
+        if (!is_dir($dir) || !is_writable($dir)) {
+            return;
+        }
+
+        $files = glob(trailingslashit($dir) . $glob_pattern);
+        if (!is_array($files)) {
+            return;
+        }
+
+        foreach ($files as $file) {
+            if ($preserve_file !== '' && basename($file) === $preserve_file) {
+                continue;
+            }
+            if (is_file($file)) {
+                @unlink($file);
+            }
+        }
+    }
+
+    /**
      * Unlink older superseded content-hashed files for a given block
      * 
      * @param string $slug Block slug
@@ -286,21 +336,8 @@ class BlockLibrary
         $dir = $type === 'js' ? $this->get_js_dir() : $this->get_css_dir();
         $ext = $type === 'js' ? 'js' : 'css';
 
-        if (!is_dir($dir)) {
-            return;
-        }
-
         $current_file = "{$slug}-{$current_hash}.{$ext}";
-        $pattern      = trailingslashit($dir) . "{$slug}-*.{$ext}";
-        $files        = glob($pattern);
-
-        if (is_array($files)) {
-            foreach ($files as $file) {
-                if (is_file($file) && basename($file) !== $current_file) {
-                    @unlink($file);
-                }
-            }
-        }
+        $this->unlink_matching_assets($dir, "{$slug}-*.{$ext}", $current_file);
     }
 
     /**
@@ -314,30 +351,8 @@ class BlockLibrary
             return;
         }
 
-        $css_dir = $this->get_css_dir();
-        $js_dir  = $this->get_js_dir();
-
-        if (is_dir($css_dir)) {
-            $css_files = glob(trailingslashit($css_dir) . "{$slug}-*.css");
-            if (is_array($css_files)) {
-                foreach ($css_files as $f) {
-                    if (is_file($f)) {
-                        @unlink($f);
-                    }
-                }
-            }
-        }
-
-        if (is_dir($js_dir)) {
-            $js_files = glob(trailingslashit($js_dir) . "{$slug}-*.js");
-            if (is_array($js_files)) {
-                foreach ($js_files as $f) {
-                    if (is_file($f)) {
-                        @unlink($f);
-                    }
-                }
-            }
-        }
+        $this->unlink_matching_assets($this->get_css_dir(), "{$slug}-*.css");
+        $this->unlink_matching_assets($this->get_js_dir(), "{$slug}-*.js");
     }
 
     /**
