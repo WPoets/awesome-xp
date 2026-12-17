@@ -1205,3 +1205,95 @@
     align-items: center;
     margin-bottom: 10px;
 }
+
+/* ==================================================================
+   EDITOR-SAFE PREVIEW FALLBACKS (@layer base)
+   Scoped strictly to .dgb-canvas-preview and placed in @layer base
+   so block-specific @layer blocks / @layer sections styles always win.
+================================================================== */
+@layer base {
+    .dgb-canvas-preview {
+        display: flow-root;
+        overflow-x: clip;
+        max-width: 100%;
+    }
+
+    .dgb-canvas-preview img,
+    .dgb-canvas-preview svg,
+    .dgb-canvas-preview video {
+        max-width: 100%;
+        height: auto;
+    }
+
+    /* Prevent scroll-reveal libraries from leaving preview blocks invisible */
+    .dgb-canvas-preview [data-aos],
+    .dgb-canvas-preview .aos-init,
+    .dgb-canvas-preview .wow {
+        opacity: 1;
+        transform: none;
+        visibility: visible;
+    }
+
+    /* Hide duplicate slider clones and avoid vertical stacking when slider JS is inactive */
+    .dgb-canvas-preview .slick-cloned,
+    .dgb-canvas-preview .swiper-slide-duplicate,
+    .dgb-canvas-preview .owl-item.cloned {
+        display: none;
+    }
+
+    .dgb-canvas-preview .swiper:not(.swiper-initialized) > .swiper-wrapper,
+    .dgb-canvas-preview .owl-carousel:not(.owl-loaded) {
+        display: flex;
+        gap: 1rem;
+        overflow: hidden;
+    }
+
+    .dgb-canvas-preview .swiper:not(.swiper-initialized) > .swiper-wrapper > .swiper-slide {
+        flex: 0 0 auto;
+        max-width: 100%;
+    }
+}
+
+/* ==================================================================
+   EDITOR-SAFE VISIBILITY & JS-TAB FALLBACKS (UNLAYERED)
+   Overrides unlayered site-skin / inline block CSS inside
+   .dgb-canvas-preview when frontend scroll/tab JS is inactive.
+================================================================== */
+.dgb-canvas-preview .animations .animate {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+}
+
+.dgb-canvas-preview .content-section::before {
+    width: 100%;
+}
+
+.dgb-canvas-preview .desktop-layout .tabs-horizontal:not(:has(button.active)) button:first-child {
+    background: #F16023;
+    color: #fff;
+}
+
+.dgb-canvas-preview .desktop-layout:not(:has(.tabs-vertical.active)) .tabs-vertical {
+    display: none;
+}
+
+.dgb-canvas-preview .desktop-layout:not(:has(.tabs-vertical.active)) .tabs-vertical:not(.tabs-vertical ~ .tabs-vertical) {
+    display: flex !important;
+    visibility: visible;
+    opacity: 1;
+}
+
+.dgb-canvas-preview .desktop-layout:not(:has(.vertical-tab.active)) .tabs-vertical:not(.tabs-vertical ~ .tabs-vertical) .vertical-menu .vertical-tab:first-child {
+    background: rgba(48, 19, 7, 0.04);
+    font-weight: 500;
+    color: #13191C;
+}
+
+.dgb-canvas-preview .desktop-layout:not(:has(.vertical-tab.active)) .tabs-vertical:not(.tabs-vertical ~ .tabs-vertical) .vertical-menu .vertical-tab:first-child .description,
+.dgb-canvas-preview .desktop-layout:not(:has(.content > div.active)) .tabs-vertical:not(.tabs-vertical ~ .tabs-vertical) .content > div:first-child,
+.dgb-canvas-preview .desktop-layout:not(:has(.content > div.active)) .tabs-vertical:not(.tabs-vertical ~ .tabs-vertical) .content > div:first-child .fade {
+    visibility: visible;
+    opacity: 1;
+    height: auto;
+}

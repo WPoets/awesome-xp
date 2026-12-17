@@ -28,6 +28,16 @@ class BlockLibrary
     private $blocks = array();
 
     /**
+     * Registered block style handles managed by BlockLibrary
+     */
+    private $registered_style_handles = array();
+
+    /**
+     * Registered block script handles managed by BlockLibrary
+     */
+    private $registered_script_handles = array();
+
+    /**
      * Assets URL
      */
     private $assets_url = '';
@@ -56,9 +66,405 @@ class BlockLibrary
         add_action('enqueue_block_assets', array($this, 'enqueue_cascade_layers'), 1);
         add_action('wp_enqueue_scripts', array($this, 'enqueue_cascade_layers'), 1);
 
+        // Bridge active theme wp_enqueue_scripts CSS and awesome_core/root scripts CSS into the editor iframe
+        add_action('enqueue_block_assets', array($this, 'bridge_editor_frontend_styles'), 10);
+        add_action('enqueue_block_assets', array($this, 'ensure_editor_base_styles'), 15);
+        add_action('enqueue_block_assets', array($this, 'prune_unregistered_style_deps'), 999);
+        add_action('wp_enqueue_scripts', array($this, 'prune_unregistered_style_deps'), 999);
+
         // Register block types on init priority 15
         add_action('init', array($this, 'register_blocks'), 15);
         add_action('enqueue_block_editor_assets', array($this, 'enqueue_editor_assets'));
+    }
+
+    /**
+     * Bridge active theme CSS files and static stylesheet <link> tags from awesome_core/root
+     * into the Gutenberg editor iframe without executing frontend PHP callbacks or scripts.
+     */
+    public function bridge_editor_frontend_styles()
+    {
+        if (!function_exists('is_admin') || !is_admin()) {
+            return;
+        }
+        if (function_exists('get_current_screen')) {
+            $screen = get_current_screen();
+            if (!$screen || !method_exists($screen, 'is_block_editor') || !$screen->is_block_editor()) {
+                return;
+            }
+        }
+        if (function_exists('apply_filters') && !apply_filters('awx_bridge_editor_frontend_styles', true)) {
+            return;
+        }
+
+        $this->bridge_theme_static_styles();
+        $this->bridge_core_static_stylesheet_links();
+    }
+
+    /**
+     * Safely enqueue standard CSS files from the active parent/child theme inside the editor iframe
+     * without invoking wp_enqueue_scripts callbacks.
+     */
+    private function bridge_theme_static_styles()
+    {
+        if (!function_exists('get_template_directory') || !function_exists('get_template_directory_uri')
+            || !function_exists('wp_register_style') || !function_exists('wp_enqueue_style')) {
+            return;
+        }
+
+        $theme_pairs = array(
+            array(
+                'dir' => get_template_directory(),
+                'uri' => get_template_directory_uri(),
+                'key' => 'parent',
+            ),
+        );
+
+        if (function_exists('get_stylesheet_directory') && function_exists('get_stylesheet_directory_uri')) {
+            $child_dir = get_stylesheet_directory();
+            if ($child_dir !== get_template_directory()) {
+                $theme_pairs[] = array(
+                    'dir' => $child_dir,
+                    'uri' => get_stylesheet_directory_uri(),
+                    'key' => 'child',
+                );
+            }
+        }
+
+        $candidates = array(
+            'assets/css/custom.css',
+            'assets/css/theme.css',
+            'assets/css/style.css',
+            'style.css',
+        );
+
+        foreach ($theme_pairs as $theme) {
+            $base_dir = rtrim(str_replace('\\', '/', $theme['dir']), '/');
+            $base_uri = rtrim($theme['uri'], '/');
+
+            foreach ($candidates as $rel) {
+                $file = $base_dir . '/' . $rel;
+                if (!is_file($file) || !is_readable($file)) {
+                    continue;
+                }
+
+                // Skip header-only WordPress style.css files that contain no actual CSS rules
+                if ($rel === 'style.css') {
+                    $raw = @file_get_contents($file);
+                    if (is_string($raw)) {
+                        $stripped = trim((string) preg_replace('!/\*.*?\*/!s', '', $raw));
+                        if ($stripped === '') {
+                            continue;
+                        }
+                    }
+                }
+
+                $url = $base_uri . '/' . $rel;
+                if ($this->is_style_url_registered($url)) {
+                    continue;
+                }
+
+                $handle = 'awx-theme-' . $theme['key'] . '-' . sanitize_key(str_replace(array('/', '.'), '-', $rel));
+                $ver    = (string) (@filemtime($file) ?: '1.0.0');
+                wp_register_style($handle, $url, array(), $ver);
+                wp_enqueue_style($handle);
+            }
+        }
+    }
+
+    /**
+     * Extract static <link rel="stylesheet"> URLs from awesome_core/root 'scripts' post_content
+     * and bridge registered Awesome CSS / Site Skin apps without injecting scripts.
+     */
+    private function bridge_core_static_stylesheet_links()
+    {
+        if (!function_exists('wp_register_style') || !function_exists('wp_enqueue_style')) {
+            return;
+        }
+
+        $urls = array();
+        $post_sources = array();
+        $apps = class_exists('\aw2_library') ? \aw2_library::get('apps') : array();
+
+        if (defined('AWESOME_CORE_POST_TYPE')) {
+            $post_sources[] = array('post_type' => AWESOME_CORE_POST_TYPE, 'name' => 'scripts');
+        }
+        if (is_array($apps) && !empty($apps['root']['collection']['config']['post_type'])) {
+            $post_sources[] = array('post_type' => $apps['root']['collection']['config']['post_type'], 'name' => 'scripts');
+        }
+
+        foreach ($post_sources as $src) {
+            $raw_content = $this->get_module_raw_content($src['post_type'], $src['name']);
+            if ($raw_content === '') {
+                continue;
+            }
+            $urls = array_merge($urls, $this->extract_stylesheet_hrefs($raw_content, true));
+        }
+
+        // If the awesome-css app is installed, ensure /awesome-css/css/stylesheet is available in the editor iframe
+        if (is_array($apps) && isset($apps['awesome-css'])) {
+            $awesome_css_url = function_exists('home_url') ? home_url('/awesome-css/css/stylesheet') : '/awesome-css/css/stylesheet';
+            if (!$this->is_style_url_registered($awesome_css_url) && !in_array($awesome_css_url, $urls, true)) {
+                $handle = 'awesome-dynamic-styles';
+                if (!function_exists('wp_style_is') || !wp_style_is($handle, 'registered')) {
+                    wp_register_style($handle, $awesome_css_url, array(), null);
+                }
+                wp_enqueue_style($handle);
+            }
+        }
+
+        // Fallback: if site-skin app exists and no site-skin URL was found in raw <link> markup,
+        // extract only <link rel="stylesheet"> tags from isolated module_run while preserving wp_scripts.
+        $has_site_skin = false;
+        foreach ($urls as $u) {
+            if (strpos($u, 'site-skin') !== false) {
+                $has_site_skin = true;
+                break;
+            }
+        }
+        if (!$has_site_skin && is_array($apps) && isset($apps['site-skin'])) {
+            $urls = array_merge($urls, $this->extract_core_scripts_stylesheet_links_isolated($post_sources));
+        }
+
+        if (function_exists('apply_filters')) {
+            $urls = (array) apply_filters('awx_editor_stylesheets', $urls);
+        }
+
+        foreach (array_unique(array_filter($urls)) as $href) {
+            if (!$this->is_style_url_registered($href)) {
+                $handle = 'awx-core-css-' . substr(md5($href), 0, 12);
+                wp_register_style($handle, $href, array(), null);
+                wp_enqueue_style($handle);
+            }
+        }
+    }
+
+    /**
+     * Extract stylesheet hrefs from HTML markup, optionally resolving shortcode expressions inside href only.
+     */
+    private function extract_stylesheet_hrefs($html, $resolve_href_shortcodes = false)
+    {
+        $urls = array();
+        if (!preg_match_all('/<link\b[^>]*>/i', (string) $html, $links)) {
+            return $urls;
+        }
+
+        foreach ($links[0] as $tag) {
+            if (!preg_match('/\brel\s*=\s*["\'][^"\']*\bstylesheet\b[^"\']*["\']/i', $tag)) {
+                continue;
+            }
+            if (preg_match('/\bhref\s*=\s*["\']([^"\']+)["\']/i', $tag, $href_match)) {
+                $raw_href = $href_match[1];
+                if ($resolve_href_shortcodes && (strpos($raw_href, '[') !== false || strpos($raw_href, '{') !== false)
+                    && class_exists('\aw2_library') && method_exists('\aw2_library', 'parse_shortcode')) {
+                    $buf_level = ob_get_level();
+                    try {
+                        ob_start();
+                        $parsed = \aw2_library::parse_shortcode(html_entity_decode(trim($raw_href), ENT_QUOTES, 'UTF-8'));
+                        $buf = ob_get_clean();
+                        if (is_string($parsed) && trim($parsed) !== '') {
+                            $raw_href = $parsed;
+                        } elseif (is_string($buf) && trim($buf) !== '') {
+                            $raw_href = $buf;
+                        }
+                    } catch (\Throwable $e) {
+                        while (ob_get_level() > $buf_level) {
+                            @ob_end_clean();
+                        }
+                    }
+                }
+                $resolved = $this->resolve_static_stylesheet_href($raw_href);
+                if ($resolved !== '') {
+                    $urls[] = $resolved;
+                }
+            }
+        }
+
+        return $urls;
+    }
+
+    /**
+     * Isolated fallback to extract only <link rel="stylesheet"> URLs from scripts modules
+     * when stylesheet tags are emitted via nested shortcodes. Restores wp_scripts completely.
+     */
+    private function extract_core_scripts_stylesheet_links_isolated($post_sources)
+    {
+        $urls = array();
+        if (!class_exists('\aw2_library') || !method_exists('\aw2_library', 'get_module') || !method_exists('\aw2_library', 'module_run')) {
+            return $urls;
+        }
+
+        $wp_scripts = function_exists('wp_scripts') ? wp_scripts() : null;
+        $prev_queue = ($wp_scripts && isset($wp_scripts->queue)) ? $wp_scripts->queue : null;
+        $prev_reg   = ($wp_scripts && isset($wp_scripts->registered)) ? $wp_scripts->registered : null;
+
+        foreach ($post_sources as $src) {
+            $collection = array('post_type' => $src['post_type']);
+            $buf_level = ob_get_level();
+            try {
+                if (\aw2_library::get_module($collection, $src['name'])) {
+                    ob_start();
+                    $out = \aw2_library::module_run($collection, $src['name']);
+                    $buf = ob_get_clean();
+                    $combined = (is_string($out) ? $out : '') . (is_string($buf) ? $buf : '');
+                    if ($combined !== '') {
+                        $urls = array_merge($urls, $this->extract_stylesheet_hrefs($combined, false));
+                    }
+                }
+            } catch (\Throwable $e) {
+                while (ob_get_level() > $buf_level) {
+                    @ob_end_clean();
+                }
+            }
+        }
+
+        if ($wp_scripts) {
+            if ($prev_queue !== null) {
+                $wp_scripts->queue = $prev_queue;
+            }
+            if ($prev_reg !== null) {
+                $wp_scripts->registered = $prev_reg;
+            }
+        }
+
+        return $urls;
+    }
+
+    /**
+     * Fetch raw post_content for a module post without executing shortcodes.
+     */
+    private function get_module_raw_content($post_type, $slug)
+    {
+        if (class_exists('\aw2_library') && method_exists('\aw2_library', 'get_module')) {
+            $mod = \aw2_library::get_module(array('post_type' => $post_type), $slug);
+            if (is_array($mod) && !empty($mod['post_content'])) {
+                return (string) $mod['post_content'];
+            }
+        }
+
+        if (function_exists('get_posts')) {
+            $posts = get_posts(array(
+                'name'           => $slug,
+                'post_type'      => $post_type,
+                'post_status'    => 'publish',
+                'posts_per_page' => 1,
+            ));
+            if (!empty($posts[0]->post_content)) {
+                return (string) $posts[0]->post_content;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Resolve a stylesheet href from raw template markup (supports absolute URLs, root-relative paths,
+     * and common site-url shortcode/token prefixes like [env.get site_url /]/awesome-css/css/stylesheet).
+     */
+    private function resolve_static_stylesheet_href($raw_href)
+    {
+        $href = html_entity_decode(trim((string) $raw_href), ENT_QUOTES, 'UTF-8');
+        if ($href === '') {
+            return '';
+        }
+
+        // Handle shortcode/token prefix followed by a concrete path (e.g. [wp.get ... /]/awesome-css/css/stylesheet)
+        if (preg_match('/^(?:\[[^\]]+\]|\{[^}]+\})(\/[a-zA-Z0-9_.\-\/]+(?:\?[^\s"\'<>]+)?)$/', $href, $m)) {
+            $href = $m[1];
+        }
+
+        // Reject unresolved dynamic expressions
+        if (strpos($href, '[') !== false || strpos($href, '{') !== false) {
+            return '';
+        }
+
+        if (strpos($href, '/') === 0 && strpos($href, '//') !== 0) {
+            return function_exists('home_url') ? home_url($href) : $href;
+        }
+
+        if (preg_match('#^(https?:)?//#i', $href)) {
+            return $href;
+        }
+
+        return '';
+    }
+
+    /**
+     * Check whether a stylesheet URL is already registered/enqueued to avoid duplicates.
+     */
+    private function is_style_url_registered($url)
+    {
+        if (!function_exists('wp_styles')) {
+            return false;
+        }
+        $wp_styles = wp_styles();
+        if (!$wp_styles || empty($wp_styles->registered)) {
+            return false;
+        }
+        $needle = preg_replace('#^https?://#i', '//', strtok($url, '?'));
+        foreach ($wp_styles->registered as $obj) {
+            if (empty($obj->src) || !is_string($obj->src)) {
+                continue;
+            }
+            $src_norm = preg_replace('#^https?://#i', '//', strtok($obj->src, '?'));
+            if ($src_norm === $needle) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Ensure registered base theme stylesheets (such as awesome-css) are enqueued inside the editor iframe.
+     */
+    public function ensure_editor_base_styles()
+    {
+        if (!function_exists('is_admin') || !is_admin()) {
+            return;
+        }
+        if (function_exists('wp_style_is') && function_exists('wp_enqueue_style')) {
+            if (wp_style_is('awesome-css', 'registered') && !wp_style_is('awesome-css', 'enqueued')) {
+                wp_enqueue_style('awesome-css');
+            }
+        }
+    }
+
+    /**
+     * Remove unregistered style/script dependencies from registered DGB assets so WordPress
+     * never silently drops a block stylesheet (e.g. when 'awesome-css' is only registered on frontend).
+     */
+    public function prune_unregistered_style_deps()
+    {
+        if (function_exists('wp_styles') && function_exists('wp_style_is')) {
+            $wp_styles = wp_styles();
+            if ($wp_styles && !empty($this->registered_style_handles)) {
+                foreach ($this->registered_style_handles as $handle) {
+                    if (isset($wp_styles->registered[$handle]) && !empty($wp_styles->registered[$handle]->deps)) {
+                        $wp_styles->registered[$handle]->deps = array_values(array_filter(
+                            (array) $wp_styles->registered[$handle]->deps,
+                            function ($dep) {
+                                return wp_style_is($dep, 'registered');
+                            }
+                        ));
+                    }
+                }
+            }
+        }
+
+        if (function_exists('wp_scripts') && function_exists('wp_script_is')) {
+            $wp_scripts = wp_scripts();
+            if ($wp_scripts && !empty($this->registered_script_handles)) {
+                foreach ($this->registered_script_handles as $handle) {
+                    if (isset($wp_scripts->registered[$handle]) && !empty($wp_scripts->registered[$handle]->deps)) {
+                        $wp_scripts->registered[$handle]->deps = array_values(array_filter(
+                            (array) $wp_scripts->registered[$handle]->deps,
+                            function ($dep) {
+                                return wp_script_is($dep, 'registered');
+                            }
+                        ));
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -455,7 +861,7 @@ class BlockLibrary
         $stamp_option = 'awx_gb_registry_stamp';
         $cache_option = 'awx_gb_registry';
 
-        $version       = defined('DGB_VERSION') ? DGB_VERSION : '1.1.2';
+        $version       = defined('DGB_VERSION') ? DGB_VERSION : '1.1.4';
         $current_stamp = get_option($stamp_option, '') . '|' . $version;
         $cached        = get_option($cache_option);
 
@@ -722,6 +1128,8 @@ class BlockLibrary
      */
     public function register_from_registry($blocks)
     {
+        $this->enqueue_cascade_layers();
+
         if (empty($blocks) || !is_array($blocks)) {
             $this->register_field_block();
             return;
@@ -749,6 +1157,8 @@ class BlockLibrary
                 $args['editor_style'] = $config['editor_style'];
             }
 
+            $style_handles = !empty($config['style']) ? (array) $config['style'] : array();
+
             // 1. Process Scoped Stylesheet & Self-Healing
             if (!empty($config['css']) && is_array($config['css'])) {
                 $css_meta = $config['css'];
@@ -765,6 +1175,7 @@ class BlockLibrary
 
                 if (!empty($css_meta['url']) && function_exists('wp_register_style')) {
                     wp_register_style($handle, $css_meta['url'], $deps, $css_meta['hash']);
+                    $this->registered_style_handles[] = $handle;
 
                     // Enable WP 5.8+ core auto-inlining for small stylesheets (skip for remote streams like s3://)
                     if (!empty($css_meta['path']) && file_exists($css_meta['path']) && is_readable($css_meta['path'])) {
@@ -775,12 +1186,19 @@ class BlockLibrary
                     }
                 }
 
-                $args['style'] = isset($config['style']) && $config['style'] !== $handle
-                    ? array_unique(array_merge((array) $config['style'], array($handle)))
-                    : $handle;
-            } elseif (!empty($config['style'])) {
-                $args['style'] = $config['style'];
+                $style_handles[] = $handle;
             }
+
+            // Pre-register enqueue_styles so ServerSideRender editor iframes load them automatically
+            $style_handles = array_merge($style_handles, $this->register_config_styles($config));
+            $style_handles = array_values(array_unique(array_filter($style_handles)));
+            if (count($style_handles) === 1) {
+                $args['style'] = $style_handles[0];
+            } elseif (count($style_handles) > 1) {
+                $args['style'] = $style_handles;
+            }
+
+            $script_handles = !empty($config['view_script']) ? (array) $config['view_script'] : array();
 
             // 2. Process Scoped Frontend Script (Interactivity) & Self-Healing
             if (!empty($config['js']) && is_array($config['js'])) {
@@ -798,20 +1216,87 @@ class BlockLibrary
 
                 if (!empty($js_meta['url']) && function_exists('wp_register_script')) {
                     wp_register_script($js_handle, $js_meta['url'], $js_deps, $js_meta['hash'], true);
+                    $this->registered_script_handles[] = $js_handle;
                 }
 
-                $args['view_script'] = isset($config['view_script']) && $config['view_script'] !== $js_handle
-                    ? array_unique(array_merge((array) $config['view_script'], array($js_handle)))
-                    : $js_handle;
-            } elseif (!empty($config['view_script'])) {
-                $args['view_script'] = $config['view_script'];
+                $script_handles[] = $js_handle;
+            }
+
+            // Pre-register enqueue_scripts onto view_script
+            $script_handles = array_merge($script_handles, $this->register_config_scripts($config));
+            $script_handles = array_values(array_unique(array_filter($script_handles)));
+            if (count($script_handles) === 1) {
+                $args['view_script'] = $script_handles[0];
+            } elseif (count($script_handles) > 1) {
+                $args['view_script'] = $script_handles;
             }
 
             register_block_type($block_name, $args);
         }
 
+        $this->registered_style_handles  = array_values(array_unique($this->registered_style_handles));
+        $this->registered_script_handles = array_values(array_unique($this->registered_script_handles));
+
         // Register internal field block for editor support
         $this->register_field_block();
+    }
+
+    /**
+     * Pre-register block config enqueue_styles so WordPress loads them in both frontend and editor iframe.
+     *
+     * @param array $config Block configuration
+     * @return array Registered style handles
+     */
+    private function register_config_styles($config)
+    {
+        $handles = array();
+        if (empty($config['enqueue_styles']) || !is_array($config['enqueue_styles']) || !function_exists('wp_register_style')) {
+            return $handles;
+        }
+
+        foreach ($config['enqueue_styles'] as $style) {
+            $handle = isset($style['handle']) ? $style['handle'] : '';
+            $src    = isset($style['src']) ? $style['src'] : '';
+            $deps   = isset($style['deps']) ? (array) $style['deps'] : array();
+            $ver    = isset($style['version']) ? $style['version'] : '1.0.0';
+
+            if ($handle && $src) {
+                wp_register_style($handle, $src, $deps, $ver);
+                $this->registered_style_handles[] = $handle;
+                $handles[] = $handle;
+            }
+        }
+
+        return $handles;
+    }
+
+    /**
+     * Pre-register block config enqueue_scripts onto block view_script handles.
+     *
+     * @param array $config Block configuration
+     * @return array Registered script handles
+     */
+    private function register_config_scripts($config)
+    {
+        $handles = array();
+        if (empty($config['enqueue_scripts']) || !is_array($config['enqueue_scripts']) || !function_exists('wp_register_script')) {
+            return $handles;
+        }
+
+        foreach ($config['enqueue_scripts'] as $script) {
+            $handle = isset($script['handle']) ? $script['handle'] : '';
+            $src    = isset($script['src']) ? $script['src'] : '';
+            $deps   = isset($script['deps']) ? (array) $script['deps'] : array();
+            $ver    = isset($script['version']) ? $script['version'] : '1.0.0';
+
+            if ($handle && $src) {
+                wp_register_script($handle, $src, $deps, $ver, true);
+                $this->registered_script_handles[] = $handle;
+                $handles[] = $handle;
+            }
+        }
+
+        return $handles;
     }
 
     /**

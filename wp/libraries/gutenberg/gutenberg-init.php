@@ -2,7 +2,7 @@
 namespace aw2\gutenberg_blocks;
 
 if (!defined('DGB_VERSION')) {
-	\define('DGB_VERSION', '1.1.2');
+	\define('DGB_VERSION', '1.1.4');
 }
 if (!defined('DGB_PLUGIN_DIR')) {
 	\define('DGB_PLUGIN_DIR', \plugin_dir_path(__FILE__));
@@ -20,7 +20,9 @@ if (!defined('DGB_ASSETS_URL')) {
 // 2. Library Initialization
 \add_action('plugins_loaded', 'aw2\gutenberg_blocks\dgb_init');
 
-// 3. Editor Asset Enqueueing
+// 3. Editor Asset Registration & Enqueueing
+\add_action('init', 'aw2\gutenberg_blocks\register_editor_assets', 10);
+\add_action('enqueue_block_assets', 'aw2\gutenberg_blocks\enqueue_iframe_editor_styles');
 \add_action('enqueue_block_editor_assets', 'aw2\gutenberg_blocks\enqueue_editor_assets');
 
 // 4. Cache Invalidation Hooks on aw_gb_blocks Mutations
@@ -152,23 +154,47 @@ function dgb_init() {
 }
 
 /**
+ * Register editor assets early so block editor_style handles resolve inside the Gutenberg iframe
+ */
+function register_editor_assets() {
+    if (function_exists('wp_register_script')) {
+        \wp_register_script(
+            'dgb-blocks-editor',
+            DGB_PLUGIN_URL . 'assets/js/blocks.js',
+            array('wp-blocks', 'wp-element', 'wp-block-editor', 'wp-components', 'wp-i18n', 'wp-data', 'wp-server-side-render'),
+            DGB_VERSION,
+            false
+        );
+    }
+
+    if (function_exists('wp_register_style')) {
+        \wp_register_style(
+            'dgb-blocks-editor-style',
+            DGB_PLUGIN_URL . 'assets/css/editor.css',
+            array('wp-edit-blocks', 'dashicons'),
+            DGB_VERSION
+        );
+    }
+}
+
+/**
+ * Enqueue editor preview styles inside the Gutenberg editor iframe
+ */
+function enqueue_iframe_editor_styles() {
+    if (!\is_admin()) {
+        return;
+    }
+    register_editor_assets();
+    \wp_enqueue_style('dgb-blocks-editor-style');
+}
+
+/**
  * Enqueue editor assets
  */
 function enqueue_editor_assets() {
-    \wp_enqueue_script(
-        'dgb-blocks-editor',
-        DGB_PLUGIN_URL . 'assets/js/blocks.js',
-        array('wp-blocks', 'wp-element', 'wp-block-editor', 'wp-components', 'wp-i18n', 'wp-data', 'wp-server-side-render'),
-        DGB_VERSION,
-        false
-    );
-    
-    \wp_enqueue_style(
-        'dgb-blocks-editor-style',
-        DGB_PLUGIN_URL . 'assets/css/editor.css',
-        array('wp-edit-blocks', 'dashicons'),
-        DGB_VERSION
-    );
+    register_editor_assets();
+    \wp_enqueue_script('dgb-blocks-editor');
+    \wp_enqueue_style('dgb-blocks-editor-style');
 }
 
 /**

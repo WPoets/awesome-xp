@@ -1403,20 +1403,88 @@
                         className: 'dgb-block-wrapper dgb-block-' + name
                     });
 
-                    // Initial view mode: 'edit' for new unconfigured blocks, 'preview' for existing blocks with data
+                    var tabs = Array.isArray(config.tabs) ? config.tabs : [];
+                    var topLevelFields = Array.isArray(config.fields) ? config.fields : [];
+
+                    var configSidebarTabs = useMemo(function () {
+                        var raw = config.sidebar_tabs || [];
+                        if (typeof raw === 'string') {
+                            return raw.split(',').map(function (s) { return s.trim(); });
+                        }
+                        return Array.isArray(raw) ? raw : [];
+                    }, [config.sidebar_tabs]);
+
+                    // Helper: Check if tab explicitly requests sidebar placement
+                    function tabWantsSidebar(tab) {
+                        if (!tab) { return false; }
+                        if (tab.sidebar === true || tab.sidebar === 'true' || tab.sidebar === 'yes' || tab.sidebar === 1) { return true; }
+                        if (tab.show_in_sidebar === true || tab.show_in_sidebar === 'true' || tab.show_in_sidebar === 'yes' || tab.show_in_sidebar === 1) { return true; }
+                        if (tab.placement === 'sidebar' || tab.placement === 'both') { return true; }
+                        if (configSidebarTabs.indexOf(tab.name) !== -1) { return true; }
+                        return false;
+                    }
+
+                    // Helper: Check if an individual field explicitly requests sidebar placement
+                    function fieldWantsSidebar(field) {
+                        if (!field) { return false; }
+                        if (field.sidebar === true || field.sidebar === 'true' || field.sidebar === 'yes' || field.sidebar === 1) { return true; }
+                        if (field.show_in_sidebar === true || field.show_in_sidebar === 'true' || field.show_in_sidebar === 'yes' || field.show_in_sidebar === 1) { return true; }
+                        if (field.placement === 'sidebar' || field.placement === 'both') { return true; }
+                        return false;
+                    }
+
+                    var tabsWithFields = useMemo(function () {
+                        return tabs.filter(function (tab) {
+                            return Array.isArray(tab.fields) && tab.fields.length > 0;
+                        });
+                    }, [tabs]);
+
+                    var hasAnyFields = tabsWithFields.length > 0 || topLevelFields.length > 0;
+                    var hasCanvasFields = topLevelFields.length > 0 || tabsWithFields.some(function (tab) {
+                        return !tabWantsSidebar(tab) || tab.placement === 'both';
+                    });
+
+                    // Initial view mode: 'edit' only for new unconfigured blocks that actually have canvas form fields
                     var isNewBlock = useMemo(function () {
+                        if (!hasCanvasFields) {
+                            return false;
+                        }
+
                         var attrs = props.attributes || {};
                         var keys = Object.keys(attrs);
                         for (var i = 0; i < keys.length; i++) {
                             var k = keys[i];
-                            if (k !== '_data' && k !== 'className' && k !== 'align' && attrs[k] !== undefined && attrs[k] !== '' && attrs[k] !== null) {
+                            if (k === '_data') {
+                                if (attrs._data && typeof attrs._data === 'object' && Object.keys(attrs._data).length > 0) {
+                                    return false;
+                                }
+                                continue;
+                            }
+                            if (k !== 'className' && k !== 'align' && attrs[k] !== undefined && attrs[k] !== '' && attrs[k] !== null) {
                                 return false;
                             }
                         }
+
+                        // Detect legacy dgb/field inner blocks synchronously before hydration useEffect runs
+                        if (props.clientId && data && data.select) {
+                            var blockEditorSelect = data.select('core/block-editor');
+                            if (blockEditorSelect && blockEditorSelect.getBlocks) {
+                                var inner = blockEditorSelect.getBlocks(props.clientId);
+                                if (inner && inner.length > 0) {
+                                    for (var j = 0; j < inner.length; j++) {
+                                        var ib = inner[j];
+                                        if (ib && ib.name === 'dgb/field' && ib.attributes && ib.attributes.value !== undefined && ib.attributes.value !== '' && ib.attributes.value !== null) {
+                                            return false;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         return true;
                     }, []);
 
-                    var modeState = useState(isNewBlock ? 'edit' : 'preview');
+                    var modeState = useState((hasCanvasFields && isNewBlock) ? 'edit' : 'preview');
                     var mode      = modeState[0];
                     var setMode   = modeState[1];
 
@@ -1432,8 +1500,8 @@
                         var legacyFields = inner.filter(function (b) { return b && b.name === 'dgb/field'; });
                         if (legacyFields.length === 0) { return; }
 
-                        var allConfigFields = (config.fields || []).slice();
-                        (config.tabs || []).forEach(function (tab) {
+                        var allConfigFields = topLevelFields.slice();
+                        tabs.forEach(function (tab) {
                             if (tab.fields && Array.isArray(tab.fields)) {
                                 allConfigFields = allConfigFields.concat(tab.fields);
                             }
@@ -1481,52 +1549,28 @@
                         }
                     }, [props.clientId]);
 
-                    var tabs         = config.tabs || [];
-                    var tabState     = useState(tabs.length > 0 ? tabs[0].name : '');
+                    var tabState     = useState(tabsWithFields.length > 0 ? tabsWithFields[0].name : '');
                     var activeTab    = tabState[0];
                     var setActiveTab = tabState[1];
 
-                    // Find fields for active tab
+                    // Find fields for active tab (skipping empty sections)
                     var currentTab = null;
-                    if (tabs.length > 0) {
-                        for (var t = 0; t < tabs.length; t++) {
-                            if (tabs[t].name === activeTab) {
-                                currentTab = tabs[t];
+                    if (tabsWithFields.length > 0) {
+                        for (var t = 0; t < tabsWithFields.length; t++) {
+                            if (tabsWithFields[t].name === activeTab) {
+                                currentTab = tabsWithFields[t];
                                 break;
                             }
                         }
                         if (!currentTab) {
-                            currentTab = tabs[0];
+                            currentTab = tabsWithFields[0];
                         }
                     }
-                    var activeFields = currentTab ? (currentTab.fields || []) : (config.fields || []);
+                    var activeFields = currentTab ? (currentTab.fields || []) : topLevelFields;
 
                     // Determine which sections and fields appear in the Sidebar Inspector
                     var sidebarPanels = useMemo(function () {
                         var panels = [];
-                        var configSidebarTabs = config.sidebar_tabs || [];
-                        if (typeof configSidebarTabs === 'string') {
-                            configSidebarTabs = configSidebarTabs.split(',').map(function (s) { return s.trim(); });
-                        }
-
-                        // Helper: Check if tab explicitly requests sidebar placement
-                        function tabWantsSidebar(tab) {
-                            if (!tab) { return false; }
-                            if (tab.sidebar === true || tab.sidebar === 'true' || tab.sidebar === 'yes' || tab.sidebar === 1) { return true; }
-                            if (tab.show_in_sidebar === true || tab.show_in_sidebar === 'true' || tab.show_in_sidebar === 'yes' || tab.show_in_sidebar === 1) { return true; }
-                            if (tab.placement === 'sidebar' || tab.placement === 'both') { return true; }
-                            if (configSidebarTabs.indexOf(tab.name) !== -1) { return true; }
-                            return false;
-                        }
-
-                        // Helper: Check if an individual field explicitly requests sidebar placement
-                        function fieldWantsSidebar(field) {
-                            if (!field) { return false; }
-                            if (field.sidebar === true || field.sidebar === 'true' || field.sidebar === 'yes' || field.sidebar === 1) { return true; }
-                            if (field.show_in_sidebar === true || field.show_in_sidebar === 'true' || field.show_in_sidebar === 'yes' || field.show_in_sidebar === 1) { return true; }
-                            if (field.placement === 'sidebar' || field.placement === 'both') { return true; }
-                            return false;
-                        }
 
                         // 1. Check user-specified configuration
                         tabs.forEach(function (tab) {
@@ -1569,7 +1613,7 @@
                         }
 
                         return panels;
-                    }, [tabs, config.sidebar_tabs]);
+                    }, [tabs, configSidebarTabs]);
 
                     // Helper to render an individual field
                     function renderField(field, keyPrefix) {
@@ -1636,7 +1680,7 @@
                     }
 
                     // 1. Toolbar Controls (BlockControls)
-                    var toolbar = el(BlockControls, { group: 'block' },
+                    var toolbar = hasAnyFields ? el(BlockControls, { group: 'block' },
                         el(ToolbarGroup, {},
                             el(ToolbarButton, {
                                 icon: mode === 'edit' ? 'visibility' : 'edit',
@@ -1647,11 +1691,11 @@
                                 }
                             })
                         )
-                    );
+                    ) : null;
 
                     // 2. Sidebar Inspector Controls (InspectorControls)
-                    var sidebar = el(InspectorControls, {},
-                        el(PanelBody, { title: 'Block Mode & Actions', initialOpen: true },
+                    var sidebar = (hasAnyFields || sidebarPanels.length > 0) ? el(InspectorControls, {},
+                        hasAnyFields ? el(PanelBody, { title: 'Block Mode & Actions', initialOpen: true },
                             el('div', { style: { marginBottom: '12px' } },
                                 el(Button, {
                                     variant: mode === 'edit' ? 'primary' : 'secondary',
@@ -1663,7 +1707,7 @@
                                     mode === 'edit' ? '\ud83d\udc41\ufe0f View Live Preview' : '\u270f\ufe0f Open Canvas Form View'
                                 )
                             )
-                        ),
+                        ) : null,
                         sidebarPanels.map(function (panel) {
                             return el(PanelBody, {
                                 key: 'sidebar-panel-' + panel.id,
@@ -1675,11 +1719,11 @@
                                 })
                             );
                         })
-                    );
+                    ) : null;
 
                     // 3. Canvas Content (Spacious Form View vs Live WYSIWYG Preview)
                     var canvas;
-                    if (mode === 'edit') {
+                    if (hasAnyFields && mode === 'edit' && activeFields.length > 0) {
                         // Spacious Canvas Form View
                         canvas = el('div', { className: 'dgb-canvas-form' },
                             el('div', { className: 'dgb-form-header' },
@@ -1694,15 +1738,13 @@
                                     onClick: function () { setMode('preview'); }
                                 }, 'Done (Preview \ud83d\udc41\ufe0f)')
                             ),
-                            tabs.length > 1 ? el(TabButtons, {
-                                tabs: tabs,
-                                activeTab: activeTab,
+                            tabsWithFields.length > 1 ? el(TabButtons, {
+                                tabs: tabsWithFields,
+                                activeTab: currentTab ? currentTab.name : activeTab,
                                 onTabChange: setActiveTab
                             }) : null,
                             el('div', { className: 'dgb-tab-content' },
-                                activeFields.length > 0
-                                    ? activeFields.map(function (f) { return renderField(f, 'form-'); })
-                                    : el('p', { className: 'dgb-empty-notice' }, 'No fields defined for this section.')
+                                activeFields.map(function (f) { return renderField(f, 'form-'); })
                             )
                         );
                     } else {
