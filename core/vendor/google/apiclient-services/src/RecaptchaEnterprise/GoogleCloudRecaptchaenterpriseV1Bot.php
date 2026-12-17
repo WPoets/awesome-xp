@@ -48,17 +48,21 @@ class GoogleCloudRecaptchaenterpriseV1Bot extends \Google\Model
    * formatted in kebab-case. Current example values include the following: *
    * google-agent - AI_AGENT * browser-base - AI_AGENT * chat-gpt - AI_AGENT *
    * aws-bedrock - AI_AGENT * cybaa-bot - AI_AGENT * cloudflare - AI_AGENT *
-   * payhawk - AI_AGENT * duck-duck-go - SEARCH_INDEXER * mediaboard -
-   * CONTENT_SCRAPER * marker-io - AI_AGENT * anchor-browser - AI_AGENT *
-   * shopify - AI_AGENT * stackscope - CONTENT_SCRAPER * manus - AI_AGENT *
-   * kernel-sh - AI_AGENT * zvelo - SEARCH_INDEXER Ensure that your applications
-   * can handle identifier values not explicitly listed here. Deprecated values
-   * might take some time to stop showing up in responses. New values can be
-   * pushed so this list should be taken as non exhaustive.
+   * payhawk - AI_AGENT * duck-duck-go - AI_AGENT * mediaboard - CONTENT_SCRAPER
+   * * marker-io - AI_AGENT * anchor-browser - AI_AGENT * shopify - AI_AGENT *
+   * stackscope - CONTENT_SCRAPER * manus - AI_AGENT * kernel-sh - AI_AGENT *
+   * zvelo - SEARCH_INDEXER * meta-muse - AI_AGENT * duck-duck-bot -
+   * SEARCH_INDEXER * my-porta - SEARCH_INDEXER * ison-search - SEARCH_INDEXER *
+   * rokt - SEARCH_INDEXER Ensure that your applications can handle identifier
+   * values not explicitly listed here. Deprecated values might take some time
+   * to stop showing up in responses. New values can be pushed so this list
+   * should be taken as non exhaustive.
    *
    * @var string
    */
   public $name;
+  protected $verificationInfoType = GoogleCloudRecaptchaenterpriseV1BotVerificationInfo::class;
+  protected $verificationInfoDataType = '';
 
   /**
    * Optional. Enumerated field representing the type of bot.
@@ -84,13 +88,15 @@ class GoogleCloudRecaptchaenterpriseV1Bot extends \Google\Model
    * formatted in kebab-case. Current example values include the following: *
    * google-agent - AI_AGENT * browser-base - AI_AGENT * chat-gpt - AI_AGENT *
    * aws-bedrock - AI_AGENT * cybaa-bot - AI_AGENT * cloudflare - AI_AGENT *
-   * payhawk - AI_AGENT * duck-duck-go - SEARCH_INDEXER * mediaboard -
-   * CONTENT_SCRAPER * marker-io - AI_AGENT * anchor-browser - AI_AGENT *
-   * shopify - AI_AGENT * stackscope - CONTENT_SCRAPER * manus - AI_AGENT *
-   * kernel-sh - AI_AGENT * zvelo - SEARCH_INDEXER Ensure that your applications
-   * can handle identifier values not explicitly listed here. Deprecated values
-   * might take some time to stop showing up in responses. New values can be
-   * pushed so this list should be taken as non exhaustive.
+   * payhawk - AI_AGENT * duck-duck-go - AI_AGENT * mediaboard - CONTENT_SCRAPER
+   * * marker-io - AI_AGENT * anchor-browser - AI_AGENT * shopify - AI_AGENT *
+   * stackscope - CONTENT_SCRAPER * manus - AI_AGENT * kernel-sh - AI_AGENT *
+   * zvelo - SEARCH_INDEXER * meta-muse - AI_AGENT * duck-duck-bot -
+   * SEARCH_INDEXER * my-porta - SEARCH_INDEXER * ison-search - SEARCH_INDEXER *
+   * rokt - SEARCH_INDEXER Ensure that your applications can handle identifier
+   * values not explicitly listed here. Deprecated values might take some time
+   * to stop showing up in responses. New values can be pushed so this list
+   * should be taken as non exhaustive.
    *
    * @param string $name
    */
@@ -104,6 +110,23 @@ class GoogleCloudRecaptchaenterpriseV1Bot extends \Google\Model
   public function getName()
   {
     return $this->name;
+  }
+  /**
+   * Optional. Verification details and confidence tier for the bot's claimed or
+   * detected identity.
+   *
+   * @param GoogleCloudRecaptchaenterpriseV1BotVerificationInfo $verificationInfo
+   */
+  public function setVerificationInfo(GoogleCloudRecaptchaenterpriseV1BotVerificationInfo $verificationInfo)
+  {
+    $this->verificationInfo = $verificationInfo;
+  }
+  /**
+   * @return GoogleCloudRecaptchaenterpriseV1BotVerificationInfo
+   */
+  public function getVerificationInfo()
+  {
+    return $this->verificationInfo;
   }
 }
 

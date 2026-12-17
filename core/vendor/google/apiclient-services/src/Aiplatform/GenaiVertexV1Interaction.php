@@ -73,11 +73,26 @@ class GenaiVertexV1Interaction extends \Google\Collection
    * peak capacity).
    */
   public const STATUS_QUEUED = 'QUEUED';
+  /**
+   * The interaction requires at least one more request for it to be completed.
+   * The next request should set the continuation_token to the one returned by
+   * this request.
+   */
+  public const STATUS_REQUIRES_CONTINUATION = 'REQUIRES_CONTINUATION';
   protected $collection_key = 'tools';
   protected $agentInteractionType = GenaiVertexV1AgentInteraction::class;
   protected $agentInteractionDataType = '';
   protected $contentType = GenaiVertexV1Content::class;
   protected $contentDataType = '';
+  /**
+   * Opaque token to resume a long decode. Output: set when status is
+   * REQUIRES_CONTINUATION and decoding can be resumed. Input: pass the latest
+   * token back unchanged when creating the next interaction to continue
+   * decoding.
+   *
+   * @var string
+   */
+  public $continuationToken;
   /**
    * Required. Output only. The time at which the response was created in ISO
    * 8601 format (YYYY-MM-DDThh:mm:ssZ).
@@ -203,6 +218,25 @@ class GenaiVertexV1Interaction extends \Google\Collection
   public function getContent()
   {
     return $this->content;
+  }
+  /**
+   * Opaque token to resume a long decode. Output: set when status is
+   * REQUIRES_CONTINUATION and decoding can be resumed. Input: pass the latest
+   * token back unchanged when creating the next interaction to continue
+   * decoding.
+   *
+   * @param string $continuationToken
+   */
+  public function setContinuationToken($continuationToken)
+  {
+    $this->continuationToken = $continuationToken;
+  }
+  /**
+   * @return string
+   */
+  public function getContinuationToken()
+  {
+    return $this->continuationToken;
   }
   /**
    * Required. Output only. The time at which the response was created in ISO
@@ -407,7 +441,7 @@ class GenaiVertexV1Interaction extends \Google\Collection
    * Required. Output only. The status of the interaction.
    *
    * Accepted values: UNSPECIFIED, IN_PROGRESS, REQUIRES_ACTION, COMPLETED,
-   * FAILED, CANCELLED, INCOMPLETE, QUEUED
+   * FAILED, CANCELLED, INCOMPLETE, QUEUED, REQUIRES_CONTINUATION
    *
    * @param self::STATUS_* $status
    */

@@ -30,7 +30,10 @@ class GoogleDevtoolsCloudbuildV1BuildOptions extends \Google\Collection
    */
   public const DEFAULT_LOGS_BUCKET_BEHAVIOR_REGIONAL_USER_OWNED_BUCKET = 'REGIONAL_USER_OWNED_BUCKET';
   /**
-   * Bucket is located in a Google-owned project and is not regionalized.
+   * Deprecated: Use `REGIONAL_USER_OWNED_BUCKET` instead. Bucket is located in
+   * a Google-owned project and is not regionalized.
+   *
+   * @deprecated
    */
   public const DEFAULT_LOGS_BUCKET_BEHAVIOR_LEGACY_BUCKET = 'LEGACY_BUCKET';
   /**
@@ -198,6 +201,8 @@ class GoogleDevtoolsCloudbuildV1BuildOptions extends \Google\Collection
    * @var string
    */
   public $machineType;
+  protected $metricsType = GoogleDevtoolsCloudbuildV1Metrics::class;
+  protected $metricsDataType = '';
   protected $poolType = GoogleDevtoolsCloudbuildV1PoolOption::class;
   protected $poolDataType = '';
   /**
@@ -207,6 +212,15 @@ class GoogleDevtoolsCloudbuildV1BuildOptions extends \Google\Collection
    * @var string
    */
   public $pubsubTopic;
+  /**
+   * Optional. Deprecated: Use
+   * PrivatePoolV1Config.WorkerConfig.ranked_machine_series instead. This field
+   * has no effect.
+   *
+   * @deprecated
+   * @var string[]
+   */
+  public $rankedMachineSeries;
   /**
    * Requested verifiability options.
    *
@@ -429,6 +443,22 @@ class GoogleDevtoolsCloudbuildV1BuildOptions extends \Google\Collection
     return $this->machineType;
   }
   /**
+   * Optional. Custom build metrics configuration.
+   *
+   * @param GoogleDevtoolsCloudbuildV1Metrics $metrics
+   */
+  public function setMetrics(GoogleDevtoolsCloudbuildV1Metrics $metrics)
+  {
+    $this->metrics = $metrics;
+  }
+  /**
+   * @return GoogleDevtoolsCloudbuildV1Metrics
+   */
+  public function getMetrics()
+  {
+    return $this->metrics;
+  }
+  /**
    * Optional. Specification for execution on a `WorkerPool`. See [running
    * builds in a private pool](https://cloud.google.com/build/docs/private-
    * pools/run-builds-in-private-pool) for more information.
@@ -462,6 +492,26 @@ class GoogleDevtoolsCloudbuildV1BuildOptions extends \Google\Collection
   public function getPubsubTopic()
   {
     return $this->pubsubTopic;
+  }
+  /**
+   * Optional. Deprecated: Use
+   * PrivatePoolV1Config.WorkerConfig.ranked_machine_series instead. This field
+   * has no effect.
+   *
+   * @deprecated
+   * @param string[] $rankedMachineSeries
+   */
+  public function setRankedMachineSeries($rankedMachineSeries)
+  {
+    $this->rankedMachineSeries = $rankedMachineSeries;
+  }
+  /**
+   * @deprecated
+   * @return string[]
+   */
+  public function getRankedMachineSeries()
+  {
+    return $this->rankedMachineSeries;
   }
   /**
    * Requested verifiability options.

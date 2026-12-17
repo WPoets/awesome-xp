@@ -47,6 +47,12 @@ class GoogleCloudRecaptchaenterpriseV1RiskAnalysis extends \Google\Collection
    * An audio challenge.
    */
   public const LAST_CHALLENGE_TYPE_CHALLENGE_TYPE_AUDIO = 'CHALLENGE_TYPE_AUDIO';
+  /**
+   * A challenge requiring mobile device verification, completed by scanning a
+   * QR code on desktop or clicking a verification button directly on a mobile
+   * device.
+   */
+  public const LAST_CHALLENGE_TYPE_CHALLENGE_TYPE_QR_CODE = 'CHALLENGE_TYPE_QR_CODE';
   protected $collection_key = 'verifiedBots';
   /**
    * Output only. Challenge information for Universal, `POLICY_BASED_CHALLENGE`
@@ -55,6 +61,8 @@ class GoogleCloudRecaptchaenterpriseV1RiskAnalysis extends \Google\Collection
    * @var string
    */
   public $challenge;
+  protected $detectedBotsType = GoogleCloudRecaptchaenterpriseV1Bot::class;
+  protected $detectedBotsDataType = 'array';
   /**
    * Output only. Additional reasons contributing to the risk analysis verdict.
    * These reasons are available to Enterprise tier projects only. Contact sales
@@ -107,6 +115,25 @@ class GoogleCloudRecaptchaenterpriseV1RiskAnalysis extends \Google\Collection
     return $this->challenge;
   }
   /**
+   * Output only. Bots detected in the event, ordered from highest to lowest
+   * trust and confidence in the bot's identity (`VERIFIED`, `SELF_IDENTIFIED`,
+   * `UNDECLARED`, `SUSPECTED`). Empty when no bots are detected, and typically
+   * contains at most one entry unless multiple bot signatures match the event.
+   *
+   * @param GoogleCloudRecaptchaenterpriseV1Bot[] $detectedBots
+   */
+  public function setDetectedBots($detectedBots)
+  {
+    $this->detectedBots = $detectedBots;
+  }
+  /**
+   * @return GoogleCloudRecaptchaenterpriseV1Bot[]
+   */
+  public function getDetectedBots()
+  {
+    return $this->detectedBots;
+  }
+  /**
    * Output only. Additional reasons contributing to the risk analysis verdict.
    * These reasons are available to Enterprise tier projects only. Contact sales
    * for more information. The set of reasons is subject to change.
@@ -130,7 +157,7 @@ class GoogleCloudRecaptchaenterpriseV1RiskAnalysis extends \Google\Collection
    * set when a challenge was presented to the user.
    *
    * Accepted values: CHALLENGE_TYPE_UNSPECIFIED, CHALLENGE_TYPE_VISUAL,
-   * CHALLENGE_TYPE_AUDIO
+   * CHALLENGE_TYPE_AUDIO, CHALLENGE_TYPE_QR_CODE
    *
    * @param self::LAST_CHALLENGE_TYPE_* $lastChallengeType
    */

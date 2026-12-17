@@ -19,43 +19,6 @@ namespace Google\Service\ServiceControl;
 
 class CallerAgent extends \Google\Model
 {
-  /**
-   * Default value. Should not be used.
-   */
-  public const AUTHORITY_AUTHORITY_TYPE_UNSPECIFIED = 'AUTHORITY_TYPE_UNSPECIFIED';
-  /**
-   * Acts under its own authority.
-   */
-  public const AUTHORITY_SELF = 'SELF';
-  /**
-   * Acts on behalf of another authority.
-   */
-  public const AUTHORITY_ON_BEHALF_OF = 'ON_BEHALF_OF';
-  /**
-   * The type of authority for the caller agent.
-   *
-   * @var string
-   */
-  public $authority;
-
-  /**
-   * The type of authority for the caller agent.
-   *
-   * Accepted values: AUTHORITY_TYPE_UNSPECIFIED, SELF, ON_BEHALF_OF
-   *
-   * @param self::AUTHORITY_* $authority
-   */
-  public function setAuthority($authority)
-  {
-    $this->authority = $authority;
-  }
-  /**
-   * @return self::AUTHORITY_*
-   */
-  public function getAuthority()
-  {
-    return $this->authority;
-  }
 }
 
 // Adding a class alias for backwards compatibility with the previous class name.

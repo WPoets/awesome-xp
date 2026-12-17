@@ -82,6 +82,8 @@ class Finding extends \Google\Collection
   protected $cloudDlpDataProfileDataType = '';
   protected $cloudDlpInspectionType = CloudDlpInspection::class;
   protected $cloudDlpInspectionDataType = '';
+  protected $cloudRunType = CloudRun::class;
+  protected $cloudRunDataType = '';
   protected $complianceDetailsType = ComplianceDetails::class;
   protected $complianceDetailsDataType = '';
   protected $compliancesType = Compliance::class;
@@ -104,6 +106,8 @@ class Finding extends \Google\Collection
   protected $dataRetentionDeletionEventsDataType = 'array';
   protected $databaseType = Database::class;
   protected $databaseDataType = '';
+  protected $dataprocType = Dataproc::class;
+  protected $dataprocDataType = '';
   /**
    * @var string
    */
@@ -466,6 +470,20 @@ class Finding extends \Google\Collection
     return $this->cloudDlpInspection;
   }
   /**
+   * @param CloudRun $cloudRun
+   */
+  public function setCloudRun(CloudRun $cloudRun)
+  {
+    $this->cloudRun = $cloudRun;
+  }
+  /**
+   * @return CloudRun
+   */
+  public function getCloudRun()
+  {
+    return $this->cloudRun;
+  }
+  /**
    * @param ComplianceDetails $complianceDetails
    */
   public function setComplianceDetails(ComplianceDetails $complianceDetails)
@@ -604,6 +622,20 @@ class Finding extends \Google\Collection
   public function getDatabase()
   {
     return $this->database;
+  }
+  /**
+   * @param Dataproc $dataproc
+   */
+  public function setDataproc(Dataproc $dataproc)
+  {
+    $this->dataproc = $dataproc;
+  }
+  /**
+   * @return Dataproc
+   */
+  public function getDataproc()
+  {
+    return $this->dataproc;
   }
   /**
    * @param string $description

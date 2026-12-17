@@ -54,6 +54,19 @@ class GenaiVertexV1InteractionStatusUpdate extends \Google\Model
    */
   public const STATUS_QUEUED = 'QUEUED';
   /**
+   * The interaction requires at least one more request for it to be completed.
+   * The next request should set the continuation_token to the one returned by
+   * this request.
+   */
+  public const STATUS_REQUIRES_CONTINUATION = 'REQUIRES_CONTINUATION';
+  /**
+   * An optional opaque continuation token used to resume decoding from the
+   * latest checkpoint after a disconnected stream.
+   *
+   * @var string
+   */
+  public $continuationToken;
+  /**
    * @var string
    */
   public $interactionId;
@@ -64,6 +77,23 @@ class GenaiVertexV1InteractionStatusUpdate extends \Google\Model
   protected $usageType = GenaiVertexV1InteractionUsage::class;
   protected $usageDataType = '';
 
+  /**
+   * An optional opaque continuation token used to resume decoding from the
+   * latest checkpoint after a disconnected stream.
+   *
+   * @param string $continuationToken
+   */
+  public function setContinuationToken($continuationToken)
+  {
+    $this->continuationToken = $continuationToken;
+  }
+  /**
+   * @return string
+   */
+  public function getContinuationToken()
+  {
+    return $this->continuationToken;
+  }
   /**
    * @param string $interactionId
    */

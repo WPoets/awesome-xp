@@ -471,6 +471,7 @@ use Aws\AwsClient;
  *     Description?: string,
  *     Provider?: array{
  *         Azure?: array{AWSConfigConnectorArn?: string, ScopeConfiguration?: array, AzureRegions?: list<string>, ...},
+ *         GCP?: array{AWSConfigConnectorArn?: string, ScopeConfiguration?: array, GCPRegions?: list<string>, ...},
  *         ...,
  *     },
  *     Tags?: array<string, string>,
@@ -483,6 +484,7 @@ use Aws\AwsClient;
  *     Description?: string,
  *     Provider?: array{
  *         Azure?: array{AWSConfigConnectorArn?: string, ScopeConfiguration?: array, AzureRegions?: list<string>, ...},
+ *         GCP?: array{AWSConfigConnectorArn?: string, ScopeConfiguration?: array, GCPRegions?: list<string>, ...},
  *         ...,
  *     },
  *     Tags?: array<string, string>,
@@ -497,6 +499,7 @@ use Aws\AwsClient;
  *         JiraCloud?: array{ProjectKey?: string, ...},
  *         ServiceNow?: array{InstanceName?: string, SecretArn?: string, ...},
  *         Azure?: array{AWSConfigConnectorArn?: string, ScopeConfiguration?: array, AzureRegions?: list<string>, ...},
+ *         GCP?: array{AWSConfigConnectorArn?: string, ScopeConfiguration?: array, GCPRegions?: list<string>, ...},
  *         ...,
  *     },
  *     KmsKeyArn?: string,
@@ -512,6 +515,7 @@ use Aws\AwsClient;
  *         JiraCloud?: array{ProjectKey?: string, ...},
  *         ServiceNow?: array{InstanceName?: string, SecretArn?: string, ...},
  *         Azure?: array{AWSConfigConnectorArn?: string, ScopeConfiguration?: array, AzureRegions?: list<string>, ...},
+ *         GCP?: array{AWSConfigConnectorArn?: string, ScopeConfiguration?: array, GCPRegions?: list<string>, ...},
  *         ...,
  *     },
  *     KmsKeyArn?: string,
@@ -832,9 +836,9 @@ use Aws\AwsClient;
  * @method \GuzzleHttp\Promise\Promise describeSecurityHubV2Async(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise describeSecurityHubV2Async(array{...} $args = [])
  * @method \Aws\Result describeStandards(array $args = [])
- * @phpstan-method \Aws\Result describeStandards(array{NextToken?: string, MaxResults?: int, Providers?: list<'AWS'|'Azure'>, ...} $args = [])
+ * @phpstan-method \Aws\Result describeStandards(array{NextToken?: string, MaxResults?: int, Providers?: list<'AWS'|'Azure'|'GCP'>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise describeStandardsAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise describeStandardsAsync(array{NextToken?: string, MaxResults?: int, Providers?: list<'AWS'|'Azure'>, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise describeStandardsAsync(array{NextToken?: string, MaxResults?: int, Providers?: list<'AWS'|'Azure'|'GCP'>, ...} $args = [])
  * @method \Aws\Result describeStandardsControls(array $args = [])
  * @phpstan-method \Aws\Result describeStandardsControls(array{StandardsSubscriptionArn?: string, NextToken?: string, MaxResults?: int, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise describeStandardsControlsAsync(array $args = [])
@@ -898,9 +902,9 @@ use Aws\AwsClient;
  * @method \GuzzleHttp\Promise\Promise enableSecurityHubFeatureV2Async(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise enableSecurityHubFeatureV2Async(array{FeatureName?: 'NETWORK_SCANNING', ...} $args = [])
  * @method \Aws\Result enableSecurityHubV2(array $args = [])
- * @phpstan-method \Aws\Result enableSecurityHubV2(array{Tags?: array<string, string>, ...} $args = [])
+ * @phpstan-method \Aws\Result enableSecurityHubV2(array{Tags?: array<string, string>, SecurityHubPlan?: 'SECURITYHUB'|'SECURITYHUB_ESSENTIALS', ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise enableSecurityHubV2Async(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise enableSecurityHubV2Async(array{Tags?: array<string, string>, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise enableSecurityHubV2Async(array{Tags?: array<string, string>, SecurityHubPlan?: 'SECURITYHUB'|'SECURITYHUB_ESSENTIALS', ...} $args = [])
  * @method \Aws\Result generateRecommendedPolicyV2(array $args = [])
  * @phpstan-method \Aws\Result generateRecommendedPolicyV2(array{MetadataUid?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise generateRecommendedPolicyV2Async(array $args = [])
@@ -938,7 +942,7 @@ use Aws\AwsClient;
  *     StandardsSubscriptionArns?: list<string>,
  *     NextToken?: string,
  *     MaxResults?: int,
- *     Providers?: list<'AWS'|'Azure'>,
+ *     Providers?: list<'AWS'|'Azure'|'GCP'>,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise getEnabledStandardsAsync(array $args = [])
@@ -946,7 +950,7 @@ use Aws\AwsClient;
  *     StandardsSubscriptionArns?: list<string>,
  *     NextToken?: string,
  *     MaxResults?: int,
- *     Providers?: list<'AWS'|'Azure'>,
+ *     Providers?: list<'AWS'|'Azure'|'GCP'>,
  *     ...,
  * } $args = [])
  * @method \Aws\Result getExportJobV2(array $args = [])
@@ -1379,6 +1383,72 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result getSecurityControlDefinition(array{SecurityControlId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getSecurityControlDefinitionAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getSecurityControlDefinitionAsync(array{SecurityControlId?: string, ...} $args = [])
+ * @method \Aws\Result getSoftwareResourcesV2(array $args = [])
+ * @phpstan-method \Aws\Result getSoftwareResourcesV2(array{
+ *     PackageName?: string,
+ *     PackageType?: string,
+ *     PackageVersion?: string,
+ *     Filters?: array{CompositeFilters?: list<array>, CompositeOperator?: 'AND'|'OR', ...},
+ *     Scopes?: array{AwsOrganizations?: list<array>, ...},
+ *     SortCriteria?: list<array{Field?: string, SortOrder?: 'asc'|'desc', ...}>,
+ *     NextToken?: string,
+ *     MaxResults?: int,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise getSoftwareResourcesV2Async(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getSoftwareResourcesV2Async(array{
+ *     PackageName?: string,
+ *     PackageType?: string,
+ *     PackageVersion?: string,
+ *     Filters?: array{CompositeFilters?: list<array>, CompositeOperator?: 'AND'|'OR', ...},
+ *     Scopes?: array{AwsOrganizations?: list<array>, ...},
+ *     SortCriteria?: list<array{Field?: string, SortOrder?: 'asc'|'desc', ...}>,
+ *     NextToken?: string,
+ *     MaxResults?: int,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result getSoftwareStatisticsV2(array $args = [])
+ * @phpstan-method \Aws\Result getSoftwareStatisticsV2(array{
+ *     GroupByRules?: list<array{
+ *         GroupByField?: 'AccountId'|'PackageName'|'PackageType'|'PackageVersion'|'Region'|'ResourceCloudPartition'|'ResourceId'|'ResourceOwnerAccountId'|'ResourceOwnerOrgId'|'ResourceProvider'|'ResourceRegion'|'ResourceType',
+ *         Filters?: array,
+ *         ...,
+ *     }>,
+ *     Scopes?: array{AwsOrganizations?: list<array>, ...},
+ *     SortOrder?: 'asc'|'desc',
+ *     MaxStatisticResults?: int,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise getSoftwareStatisticsV2Async(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getSoftwareStatisticsV2Async(array{
+ *     GroupByRules?: list<array{
+ *         GroupByField?: 'AccountId'|'PackageName'|'PackageType'|'PackageVersion'|'Region'|'ResourceCloudPartition'|'ResourceId'|'ResourceOwnerAccountId'|'ResourceOwnerOrgId'|'ResourceProvider'|'ResourceRegion'|'ResourceType',
+ *         Filters?: array,
+ *         ...,
+ *     }>,
+ *     Scopes?: array{AwsOrganizations?: list<array>, ...},
+ *     SortOrder?: 'asc'|'desc',
+ *     MaxStatisticResults?: int,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result getSoftwareV2(array $args = [])
+ * @phpstan-method \Aws\Result getSoftwareV2(array{
+ *     Filters?: array{CompositeFilters?: list<array>, CompositeOperator?: 'AND'|'OR', ...},
+ *     Scopes?: array{AwsOrganizations?: list<array>, ...},
+ *     SortCriteria?: list<array{Field?: string, SortOrder?: 'asc'|'desc', ...}>,
+ *     NextToken?: string,
+ *     MaxResults?: int,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise getSoftwareV2Async(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getSoftwareV2Async(array{
+ *     Filters?: array{CompositeFilters?: list<array>, CompositeOperator?: 'AND'|'OR', ...},
+ *     Scopes?: array{AwsOrganizations?: list<array>, ...},
+ *     SortCriteria?: list<array{Field?: string, SortOrder?: 'asc'|'desc', ...}>,
+ *     NextToken?: string,
+ *     MaxResults?: int,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result inviteMembers(array $args = [])
  * @phpstan-method \Aws\Result inviteMembers(array{AccountIds?: list<string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise inviteMembersAsync(array $args = [])
@@ -1406,7 +1476,7 @@ use Aws\AwsClient;
  *     Filters?: array{
  *         ConfigurationPolicyId?: string,
  *         AssociationType?: 'APPLIED'|'INHERITED',
- *         AssociationStatus?: 'FAILED'|'PENDING'|'SUCCESS',
+ *         AssociationStatus?: 'DISABLED'|'FAILED'|'PENDING'|'SUCCESS',
  *         ...,
  *     },
  *     ...,
@@ -1418,7 +1488,7 @@ use Aws\AwsClient;
  *     Filters?: array{
  *         ConfigurationPolicyId?: string,
  *         AssociationType?: 'APPLIED'|'INHERITED',
- *         AssociationStatus?: 'FAILED'|'PENDING'|'SUCCESS',
+ *         AssociationStatus?: 'DISABLED'|'FAILED'|'PENDING'|'SUCCESS',
  *         ...,
  *     },
  *     ...,
@@ -1427,7 +1497,7 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result listConnectors(array{
  *     NextToken?: string,
  *     MaxResults?: int,
- *     ProviderName?: 'AZURE',
+ *     ProviderName?: 'AZURE'|'GCP',
  *     ConnectorStatus?: 'CONNECTED'|'DEGRADED'|'FAILED_TO_CONNECT'|'UNKNOWN',
  *     EnablementStatus?: 'ENABLED'|'PENDING_DELETION'|'PENDING_ENABLEMENT'|'PENDING_UPDATE',
  *     ...,
@@ -1436,7 +1506,7 @@ use Aws\AwsClient;
  * @phpstan-method \GuzzleHttp\Promise\Promise listConnectorsAsync(array{
  *     NextToken?: string,
  *     MaxResults?: int,
- *     ProviderName?: 'AZURE',
+ *     ProviderName?: 'AZURE'|'GCP',
  *     ConnectorStatus?: 'CONNECTED'|'DEGRADED'|'FAILED_TO_CONNECT'|'UNKNOWN',
  *     EnablementStatus?: 'ENABLED'|'PENDING_DELETION'|'PENDING_ENABLEMENT'|'PENDING_UPDATE',
  *     ...,
@@ -1445,7 +1515,7 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result listConnectorsV2(array{
  *     NextToken?: string,
  *     MaxResults?: int,
- *     ProviderName?: 'AZURE'|'JIRA_CLOUD'|'SERVICENOW',
+ *     ProviderName?: 'AZURE'|'GCP'|'JIRA_CLOUD'|'SERVICENOW',
  *     ConnectorStatus?: 'CONNECTED'|'DEGRADED'|'FAILED_TO_CONNECT'|'PENDING_AUTHORIZATION'|'PENDING_CONFIGURATION'|'UNKNOWN',
  *     EnablementStatus?: 'ENABLED'|'FAILED_TO_DELETE'|'FAILED_TO_ENABLE'|'FAILED_TO_UPDATE'|'PENDING_DELETION'|'PENDING_ENABLEMENT'|'PENDING_UPDATE',
  *     ...,
@@ -1454,7 +1524,7 @@ use Aws\AwsClient;
  * @phpstan-method \GuzzleHttp\Promise\Promise listConnectorsV2Async(array{
  *     NextToken?: string,
  *     MaxResults?: int,
- *     ProviderName?: 'AZURE'|'JIRA_CLOUD'|'SERVICENOW',
+ *     ProviderName?: 'AZURE'|'GCP'|'JIRA_CLOUD'|'SERVICENOW',
  *     ConnectorStatus?: 'CONNECTED'|'DEGRADED'|'FAILED_TO_CONNECT'|'PENDING_AUTHORIZATION'|'PENDING_CONFIGURATION'|'UNKNOWN',
  *     EnablementStatus?: 'ENABLED'|'FAILED_TO_DELETE'|'FAILED_TO_ENABLE'|'FAILED_TO_UPDATE'|'PENDING_DELETION'|'PENDING_ENABLEMENT'|'PENDING_UPDATE',
  *     ...,
@@ -1516,9 +1586,9 @@ use Aws\AwsClient;
  * @method \GuzzleHttp\Promise\Promise listOrganizationAdminAccountsAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listOrganizationAdminAccountsAsync(array{MaxResults?: int, NextToken?: string, Feature?: 'SecurityHub'|'SecurityHubV2', ...} $args = [])
  * @method \Aws\Result listSecurityControlDefinitions(array $args = [])
- * @phpstan-method \Aws\Result listSecurityControlDefinitions(array{StandardsArn?: string, NextToken?: string, MaxResults?: int, Providers?: list<'AWS'|'Azure'>, ...} $args = [])
+ * @phpstan-method \Aws\Result listSecurityControlDefinitions(array{StandardsArn?: string, NextToken?: string, MaxResults?: int, Providers?: list<'AWS'|'Azure'|'GCP'>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listSecurityControlDefinitionsAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise listSecurityControlDefinitionsAsync(array{StandardsArn?: string, NextToken?: string, MaxResults?: int, Providers?: list<'AWS'|'Azure'>, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listSecurityControlDefinitionsAsync(array{StandardsArn?: string, NextToken?: string, MaxResults?: int, Providers?: list<'AWS'|'Azure'|'GCP'>, ...} $args = [])
  * @method \Aws\Result listStandardsControlAssociations(array $args = [])
  * @phpstan-method \Aws\Result listStandardsControlAssociations(array{SecurityControlId?: string, NextToken?: string, MaxResults?: int, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listStandardsControlAssociationsAsync(array $args = [])
@@ -1685,14 +1755,22 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result updateConnector(array{
  *     ConnectorId?: string,
  *     Description?: string,
- *     Provider?: array{Azure?: array{ScopeConfiguration?: array, AzureRegions?: list<string>, ...}, ...},
+ *     Provider?: array{
+ *         Azure?: array{ScopeConfiguration?: array, AzureRegions?: list<string>, ...},
+ *         GCP?: array{ScopeConfiguration?: array, GCPRegions?: list<string>, ...},
+ *         ...,
+ *     },
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateConnectorAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise updateConnectorAsync(array{
  *     ConnectorId?: string,
  *     Description?: string,
- *     Provider?: array{Azure?: array{ScopeConfiguration?: array, AzureRegions?: list<string>, ...}, ...},
+ *     Provider?: array{
+ *         Azure?: array{ScopeConfiguration?: array, AzureRegions?: list<string>, ...},
+ *         GCP?: array{ScopeConfiguration?: array, GCPRegions?: list<string>, ...},
+ *         ...,
+ *     },
  *     ...,
  * } $args = [])
  * @method \Aws\Result updateConnectorV2(array $args = [])
@@ -1703,6 +1781,7 @@ use Aws\AwsClient;
  *         JiraCloud?: array{ProjectKey?: string, ...},
  *         ServiceNow?: array{SecretArn?: string, ...},
  *         Azure?: array{ScopeConfiguration?: array, AzureRegions?: list<string>, ...},
+ *         GCP?: array{ScopeConfiguration?: array, GCPRegions?: list<string>, ...},
  *         ...,
  *     },
  *     ...,
@@ -1715,6 +1794,7 @@ use Aws\AwsClient;
  *         JiraCloud?: array{ProjectKey?: string, ...},
  *         ServiceNow?: array{SecretArn?: string, ...},
  *         Azure?: array{ScopeConfiguration?: array, AzureRegions?: list<string>, ...},
+ *         GCP?: array{ScopeConfiguration?: array, GCPRegions?: list<string>, ...},
  *         ...,
  *     },
  *     ...,
@@ -2195,7 +2275,7 @@ use Aws\AwsClient;
  *     AutoEnableStandards?: 'DEFAULT'|'NONE',
  *     OrganizationConfiguration?: array{
  *         ConfigurationType?: 'CENTRAL'|'LOCAL',
- *         Status?: 'ENABLED'|'FAILED'|'PENDING',
+ *         Status?: 'DISABLED'|'ENABLED'|'FAILED'|'PENDING',
  *         StatusMessage?: string,
  *         ...,
  *     },
@@ -2207,7 +2287,7 @@ use Aws\AwsClient;
  *     AutoEnableStandards?: 'DEFAULT'|'NONE',
  *     OrganizationConfiguration?: array{
  *         ConfigurationType?: 'CENTRAL'|'LOCAL',
- *         Status?: 'ENABLED'|'FAILED'|'PENDING',
+ *         Status?: 'DISABLED'|'ENABLED'|'FAILED'|'PENDING',
  *         StatusMessage?: string,
  *         ...,
  *     },
@@ -2231,6 +2311,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result updateSecurityHubConfiguration(array{AutoEnableControls?: bool, ControlFindingGenerator?: 'SECURITY_CONTROL'|'STANDARD_CONTROL', ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise updateSecurityHubConfigurationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise updateSecurityHubConfigurationAsync(array{AutoEnableControls?: bool, ControlFindingGenerator?: 'SECURITY_CONTROL'|'STANDARD_CONTROL', ...} $args = [])
+ * @method \Aws\Result updateSecurityHubV2(array $args = [])
+ * @phpstan-method \Aws\Result updateSecurityHubV2(array{SecurityHubPlan?: 'SECURITYHUB'|'SECURITYHUB_ESSENTIALS', ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateSecurityHubV2Async(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateSecurityHubV2Async(array{SecurityHubPlan?: 'SECURITYHUB'|'SECURITYHUB_ESSENTIALS', ...} $args = [])
  * @method \Aws\Result updateStandardsControl(array $args = [])
  * @phpstan-method \Aws\Result updateStandardsControl(array{StandardsControlArn?: string, ControlStatus?: 'DISABLED'|'ENABLED', DisabledReason?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise updateStandardsControlAsync(array $args = [])

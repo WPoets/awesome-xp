@@ -87,7 +87,9 @@ class GoogleCloudAiplatformV1ImportEvaluationSetRequest extends \Google\Model
   /**
    * Required. The EvaluationSet to create. Used to specify 'display_name' and
    * 'metadata'. The 'evaluation_items' field is ignored and populated by the
-   * import process.
+   * import process. When `import_mode` is set, `name` selects the existing
+   * EvaluationSet to import into, `encryption_spec` must match its
+   * encryption_spec, and other fields are ignored.
    *
    * @param GoogleCloudAiplatformV1EvaluationSet $evaluationSet
    */
@@ -103,8 +105,9 @@ class GoogleCloudAiplatformV1ImportEvaluationSetRequest extends \Google\Model
     return $this->evaluationSet;
   }
   /**
-   * Required. The Cloud Storage location where the resulting EvaluationItem
-   * payloads will be stored.
+   * Optional. The Cloud Storage location where the resulting EvaluationItem
+   * payloads will be stored. Required for every source except `harbor_dataset`,
+   * which must not set it.
    *
    * @param GoogleCloudAiplatformV1GcsDestination $gcsDestination
    */

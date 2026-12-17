@@ -27,14 +27,16 @@ class ProducerExtensionExtensionSettings extends \Google\Collection
    * @var string
    */
   public $authority;
+  protected $extensionBehaviorType = ProducerExtensionExtensionBehavior::class;
+  protected $extensionBehaviorDataType = '';
   /**
-   * Optional. Whether the extension should function in observability mode.
+   * Optional. This field is not supported.
    *
    * @var bool
    */
   public $observabilityMode;
   /**
-   * Required. URI of the PSC attachment.
+   * Required. The URI of the Private Service Connect (PSC) attachment.
    *
    * @var string
    */
@@ -64,7 +66,23 @@ class ProducerExtensionExtensionSettings extends \Google\Collection
     return $this->authority;
   }
   /**
-   * Optional. Whether the extension should function in observability mode.
+   * Optional. Specifies how the extension is expected to act on events.
+   *
+   * @param ProducerExtensionExtensionBehavior $extensionBehavior
+   */
+  public function setExtensionBehavior(ProducerExtensionExtensionBehavior $extensionBehavior)
+  {
+    $this->extensionBehavior = $extensionBehavior;
+  }
+  /**
+   * @return ProducerExtensionExtensionBehavior
+   */
+  public function getExtensionBehavior()
+  {
+    return $this->extensionBehavior;
+  }
+  /**
+   * Optional. This field is not supported.
    *
    * @param bool $observabilityMode
    */
@@ -80,7 +98,7 @@ class ProducerExtensionExtensionSettings extends \Google\Collection
     return $this->observabilityMode;
   }
   /**
-   * Required. URI of the PSC attachment.
+   * Required. The URI of the Private Service Connect (PSC) attachment.
    *
    * @param string $service
    */

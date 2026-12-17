@@ -17,11 +17,15 @@
 
 namespace Google\Service\Compute\Resource;
 
+use Google\Service\Compute\GlobalSetPolicyRequest;
 use Google\Service\Compute\Operation;
+use Google\Service\Compute\Policy;
 use Google\Service\Compute\SslPoliciesAggregatedList;
 use Google\Service\Compute\SslPoliciesList;
 use Google\Service\Compute\SslPoliciesListAvailableFeaturesResponse;
 use Google\Service\Compute\SslPolicy;
+use Google\Service\Compute\TestPermissionsRequest;
+use Google\Service\Compute\TestPermissionsResponse;
 
 /**
  * The "sslPolicies" collection of methods.
@@ -33,7 +37,7 @@ use Google\Service\Compute\SslPolicy;
  */
 class SslPolicies extends \Google\Service\Resource
 {
-  protected $apiVersion = '2026-09-01';
+  protected $apiVersion = '2026-11-01';
 
   /**
    * Retrieves the list of all SslPolicy resources, regional and global, available
@@ -89,6 +93,9 @@ class SslPolicies extends \Google\Service\Resource
    * you would use `name ne .*instance`.
    *
    * You cannot combine constraints on multiple fields using regular expressions.
+   *
+   * Note: For non-aggregated `list` requests, `filter` and `orderBy` cannot be
+   * combined in the same request.
    * @opt_param bool includeAllScopes Indicates whether every visible scope for
    * each scope type (zone, region, global) should be included in the response.
    * For new resource types added after this field, the flag has no effect as new
@@ -110,7 +117,14 @@ class SslPolicies extends \Google\Service\Resource
    * first). Use this to sort resources like operations so that the newest
    * operation is returned first.
    *
-   * Currently, only sorting by `name` or `creationTimestamp desc` is supported.
+   * Currently, only sorting by `name` (or `name asc`) and `creationTimestamp
+   * desc` is supported. Sorting by `name desc` or `creationTimestamp` (which
+   * defaults to ascending order) is not supported.
+   *
+   * For `aggregatedList` requests, `orderBy` sorts resources within each
+   * individual location (`zones`, `regions`, or `global`) rather than across all
+   * locations. For non-aggregated `list` requests, `orderBy` cannot be combined
+   * with `filter` in the same request.
    * @opt_param string pageToken Specifies a page token to use. Set `pageToken` to
    * the `nextPageToken` returned by a previous list request to get the next page
    * of results.
@@ -173,6 +187,24 @@ class SslPolicies extends \Google\Service\Resource
     $params = ['project' => $project, 'sslPolicy' => $sslPolicy];
     $params = array_merge($params, $optParams);
     return $this->call('get', [$params], SslPolicy::class);
+  }
+  /**
+   * Gets the access control policy for a resource. May be empty if no such policy
+   * or resource exists. (sslPolicies.getIamPolicy)
+   *
+   * @param string $project Project ID for this request.
+   * @param string $resource Name or id of the resource for this request.
+   * @param array $optParams Optional parameters.
+   *
+   * @opt_param int optionsRequestedPolicyVersion Requested IAM Policy version.
+   * @return Policy
+   * @throws \Google\Service\Exception
+   */
+  public function getIamPolicy($project, $resource, $optParams = [])
+  {
+    $params = ['project' => $project, 'resource' => $resource];
+    $params = array_merge($params, $optParams);
+    return $this->call('getIamPolicy', [$params], Policy::class);
   }
   /**
    * Returns the specified SSL policy resource. (sslPolicies.insert)
@@ -253,6 +285,9 @@ class SslPolicies extends \Google\Service\Resource
    * you would use `name ne .*instance`.
    *
    * You cannot combine constraints on multiple fields using regular expressions.
+   *
+   * Note: For non-aggregated `list` requests, `filter` and `orderBy` cannot be
+   * combined in the same request.
    * @opt_param string maxResults The maximum number of results per page that
    * should be returned. If the number of available results is larger than
    * `maxResults`, Compute Engine returns a `nextPageToken` that can be used to
@@ -267,7 +302,14 @@ class SslPolicies extends \Google\Service\Resource
    * first). Use this to sort resources like operations so that the newest
    * operation is returned first.
    *
-   * Currently, only sorting by `name` or `creationTimestamp desc` is supported.
+   * Currently, only sorting by `name` (or `name asc`) and `creationTimestamp
+   * desc` is supported. Sorting by `name desc` or `creationTimestamp` (which
+   * defaults to ascending order) is not supported.
+   *
+   * For `aggregatedList` requests, `orderBy` sorts resources within each
+   * individual location (`zones`, `regions`, or `global`) rather than across all
+   * locations. For non-aggregated `list` requests, `orderBy` cannot be combined
+   * with `filter` in the same request.
    * @opt_param string pageToken Specifies a page token to use. Set `pageToken` to
    * the `nextPageToken` returned by a previous list request to get the next page
    * of results.
@@ -331,6 +373,9 @@ class SslPolicies extends \Google\Service\Resource
    * you would use `name ne .*instance`.
    *
    * You cannot combine constraints on multiple fields using regular expressions.
+   *
+   * Note: For non-aggregated `list` requests, `filter` and `orderBy` cannot be
+   * combined in the same request.
    * @opt_param string maxResults The maximum number of results per page that
    * should be returned. If the number of available results is larger than
    * `maxResults`, Compute Engine returns a `nextPageToken` that can be used to
@@ -345,7 +390,14 @@ class SslPolicies extends \Google\Service\Resource
    * first). Use this to sort resources like operations so that the newest
    * operation is returned first.
    *
-   * Currently, only sorting by `name` or `creationTimestamp desc` is supported.
+   * Currently, only sorting by `name` (or `name asc`) and `creationTimestamp
+   * desc` is supported. Sorting by `name desc` or `creationTimestamp` (which
+   * defaults to ascending order) is not supported.
+   *
+   * For `aggregatedList` requests, `orderBy` sorts resources within each
+   * individual location (`zones`, `regions`, or `global`) rather than across all
+   * locations. For non-aggregated `list` requests, `orderBy` cannot be combined
+   * with `filter` in the same request.
    * @opt_param string pageToken Specifies a page token to use. Set `pageToken` to
    * the `nextPageToken` returned by a previous list request to get the next page
    * of results.
@@ -388,6 +440,40 @@ class SslPolicies extends \Google\Service\Resource
     $params = ['project' => $project, 'sslPolicy' => $sslPolicy, 'postBody' => $postBody];
     $params = array_merge($params, $optParams);
     return $this->call('patch', [$params], Operation::class);
+  }
+  /**
+   * Sets the access control policy on the specified resource. Replaces any
+   * existing policy. (sslPolicies.setIamPolicy)
+   *
+   * @param string $project Project ID for this request.
+   * @param string $resource Name or id of the resource for this request.
+   * @param GlobalSetPolicyRequest $postBody
+   * @param array $optParams Optional parameters.
+   * @return Policy
+   * @throws \Google\Service\Exception
+   */
+  public function setIamPolicy($project, $resource, GlobalSetPolicyRequest $postBody, $optParams = [])
+  {
+    $params = ['project' => $project, 'resource' => $resource, 'postBody' => $postBody];
+    $params = array_merge($params, $optParams);
+    return $this->call('setIamPolicy', [$params], Policy::class);
+  }
+  /**
+   * Returns permissions that a caller has on the specified resource.
+   * (sslPolicies.testIamPermissions)
+   *
+   * @param string $project Project ID for this request.
+   * @param string $resource Name or id of the resource for this request.
+   * @param TestPermissionsRequest $postBody
+   * @param array $optParams Optional parameters.
+   * @return TestPermissionsResponse
+   * @throws \Google\Service\Exception
+   */
+  public function testIamPermissions($project, $resource, TestPermissionsRequest $postBody, $optParams = [])
+  {
+    $params = ['project' => $project, 'resource' => $resource, 'postBody' => $postBody];
+    $params = array_merge($params, $optParams);
+    return $this->call('testIamPermissions', [$params], TestPermissionsResponse::class);
   }
 }
 

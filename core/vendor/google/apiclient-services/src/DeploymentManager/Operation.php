@@ -32,6 +32,8 @@ class Operation extends \Google\Collection
    */
   public const STATUS_DONE = 'DONE';
   protected $collection_key = 'warnings';
+  protected $agentConversationsSendMessageOperationMetadataType = AgentConversationsSendMessageOperationMetadata::class;
+  protected $agentConversationsSendMessageOperationMetadataDataType = '';
   /**
    * [Output Only] The value of `requestId` if you provided it in the request.
    * Not present otherwise.
@@ -109,6 +111,10 @@ class Operation extends \Google\Collection
    * @var string
    */
   public $kind;
+  protected $microVmsExportOperationMetadataType = MicroVmsExportOperationMetadata::class;
+  protected $microVmsExportOperationMetadataDataType = '';
+  protected $microVmsImportOperationMetadataType = MicroVmsImportOperationMetadata::class;
+  protected $microVmsImportOperationMetadataDataType = '';
   /**
    * [Output Only] Name of the operation.
    *
@@ -217,6 +223,23 @@ class Operation extends \Google\Collection
    */
   public $zone;
 
+  /**
+   * Output only. [Output Only] Operation metadata for
+   * agentConversations.sendMessage.
+   *
+   * @param AgentConversationsSendMessageOperationMetadata $agentConversationsSendMessageOperationMetadata
+   */
+  public function setAgentConversationsSendMessageOperationMetadata(AgentConversationsSendMessageOperationMetadata $agentConversationsSendMessageOperationMetadata)
+  {
+    $this->agentConversationsSendMessageOperationMetadata = $agentConversationsSendMessageOperationMetadata;
+  }
+  /**
+   * @return AgentConversationsSendMessageOperationMetadata
+   */
+  public function getAgentConversationsSendMessageOperationMetadata()
+  {
+    return $this->agentConversationsSendMessageOperationMetadata;
+  }
   /**
    * [Output Only] The value of `requestId` if you provided it in the request.
    * Not present otherwise.
@@ -481,6 +504,38 @@ class Operation extends \Google\Collection
   public function getKind()
   {
     return $this->kind;
+  }
+  /**
+   * Output only. [Output Only] Operation metadata for microVms.export.
+   *
+   * @param MicroVmsExportOperationMetadata $microVmsExportOperationMetadata
+   */
+  public function setMicroVmsExportOperationMetadata(MicroVmsExportOperationMetadata $microVmsExportOperationMetadata)
+  {
+    $this->microVmsExportOperationMetadata = $microVmsExportOperationMetadata;
+  }
+  /**
+   * @return MicroVmsExportOperationMetadata
+   */
+  public function getMicroVmsExportOperationMetadata()
+  {
+    return $this->microVmsExportOperationMetadata;
+  }
+  /**
+   * Output only. [Output Only] Operation metadata for microVms.import.
+   *
+   * @param MicroVmsImportOperationMetadata $microVmsImportOperationMetadata
+   */
+  public function setMicroVmsImportOperationMetadata(MicroVmsImportOperationMetadata $microVmsImportOperationMetadata)
+  {
+    $this->microVmsImportOperationMetadata = $microVmsImportOperationMetadata;
+  }
+  /**
+   * @return MicroVmsImportOperationMetadata
+   */
+  public function getMicroVmsImportOperationMetadata()
+  {
+    return $this->microVmsImportOperationMetadata;
   }
   /**
    * [Output Only] Name of the operation.

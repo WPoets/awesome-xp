@@ -21,12 +21,22 @@ class GoogleCloudAiplatformV1EvaluationRunEvaluationConfig extends \Google\Colle
 {
   protected $collection_key = 'rubricConfigs';
   /**
-   * Optional. Allows the evaluation run to use cross region models. When this
-   * flag is set, the service may route traffic to other regions if a model is
-   * unavailable in the current region (e.g., to a `global` endpoint). If a
-   * fully-qualified model endpoint resource name with a different region than
-   * the run location is provided elsewhere in the run config, this flag must be
-   * set to true or the request will fail.
+   * Optional. Allows judge models to be called outside the data residency
+   * jurisdiction of the run location (for example, on the `global` endpoint). A
+   * jurisdiction is the boundary ML processing is guaranteed to stay in, such
+   * as the US for `us-central1`. The service picks where to call each judge
+   * model as follows: 1. Fully-qualified model name (`projects/{project}/locati
+   * ons/{location}/publishers/{publisher}/models/{model}` or
+   * `projects/{project}/locations/{location}/endpoints/{endpoint}`): called in
+   * `{location}`. If `{location}` is outside the run location's jurisdiction,
+   * this flag must be true or the request fails. 2. Gemini model given by ID,
+   * or chosen by the service (for example, for predefined metrics): called in
+   * the run location. If the model isn't served there, it's called on the
+   * jurisdiction's multi-region endpoint (`us` for `us-*` regions). If it isn't
+   * served in the jurisdiction either, it's called on the `global` endpoint
+   * when this flag is true; otherwise the request fails. 3. Partner model given
+   * by ID: called in the model's default region. If that region is outside the
+   * run location's jurisdiction, this flag must be true or the request fails.
    *
    * @var bool
    */
@@ -49,12 +59,22 @@ class GoogleCloudAiplatformV1EvaluationRunEvaluationConfig extends \Google\Colle
   protected $rubricConfigsDataType = 'array';
 
   /**
-   * Optional. Allows the evaluation run to use cross region models. When this
-   * flag is set, the service may route traffic to other regions if a model is
-   * unavailable in the current region (e.g., to a `global` endpoint). If a
-   * fully-qualified model endpoint resource name with a different region than
-   * the run location is provided elsewhere in the run config, this flag must be
-   * set to true or the request will fail.
+   * Optional. Allows judge models to be called outside the data residency
+   * jurisdiction of the run location (for example, on the `global` endpoint). A
+   * jurisdiction is the boundary ML processing is guaranteed to stay in, such
+   * as the US for `us-central1`. The service picks where to call each judge
+   * model as follows: 1. Fully-qualified model name (`projects/{project}/locati
+   * ons/{location}/publishers/{publisher}/models/{model}` or
+   * `projects/{project}/locations/{location}/endpoints/{endpoint}`): called in
+   * `{location}`. If `{location}` is outside the run location's jurisdiction,
+   * this flag must be true or the request fails. 2. Gemini model given by ID,
+   * or chosen by the service (for example, for predefined metrics): called in
+   * the run location. If the model isn't served there, it's called on the
+   * jurisdiction's multi-region endpoint (`us` for `us-*` regions). If it isn't
+   * served in the jurisdiction either, it's called on the `global` endpoint
+   * when this flag is true; otherwise the request fails. 3. Partner model given
+   * by ID: called in the model's default region. If that region is outside the
+   * run location's jurisdiction, this flag must be true or the request fails.
    *
    * @param bool $allowCrossRegionModel
    */

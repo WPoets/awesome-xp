@@ -30,19 +30,24 @@ class Principal extends \Google\Model
    * t://cloudresourcemanager.googleapis.com/organizations/{organization_id}/typ
    * e/WorkforcePool` Bindings created for all Workforce Pools in a Google Cloud
    * organization support only `scoped_access_settings` with the
-   * `restricted_project` client scope and active `session_settings`. No other
-   * configurations are allowed.
+   * `restricted_project` or `restricted_client_application` client scope and
+   * active `session_settings`. A `restricted_project` scope applies to all
+   * OAuth apps owned by the specified project. For
+   * `restricted_client_application`, only supported Google Cloud applications
+   * are allowed, and each application must be identified by `name` (for
+   * example, `Gemini Enterprise Desktop`); `client_id` isn't supported. No
+   * other configurations are allowed.
    *
    * @var string
    */
   public $federatedPrincipal;
   /**
    * Immutable. Service account email used to assign policies to a specific
-   * service account. If a service account is subject to multiple policies
-   * (e.g., if there is a policy for all service accounts in a project and a
-   * policy for the service account), the closest (i.e. the most specific) dry-
-   * run policy will be used for the dry-run functionality and the closest
-   * enforcement policy will be used for the enforcement.
+   * service account. If a service account is subject to multiple policies (for
+   * example, if there is a policy for all service accounts in a project and a
+   * policy for the service account), the closest (that is, the most specific)
+   * dry-run policy is used for the dry-run functionality and the closest
+   * enforcement policy is used for enforcement.
    *
    * @var string
    */
@@ -66,8 +71,13 @@ class Principal extends \Google\Model
    * t://cloudresourcemanager.googleapis.com/organizations/{organization_id}/typ
    * e/WorkforcePool` Bindings created for all Workforce Pools in a Google Cloud
    * organization support only `scoped_access_settings` with the
-   * `restricted_project` client scope and active `session_settings`. No other
-   * configurations are allowed.
+   * `restricted_project` or `restricted_client_application` client scope and
+   * active `session_settings`. A `restricted_project` scope applies to all
+   * OAuth apps owned by the specified project. For
+   * `restricted_client_application`, only supported Google Cloud applications
+   * are allowed, and each application must be identified by `name` (for
+   * example, `Gemini Enterprise Desktop`); `client_id` isn't supported. No
+   * other configurations are allowed.
    *
    * @param string $federatedPrincipal
    */
@@ -84,11 +94,11 @@ class Principal extends \Google\Model
   }
   /**
    * Immutable. Service account email used to assign policies to a specific
-   * service account. If a service account is subject to multiple policies
-   * (e.g., if there is a policy for all service accounts in a project and a
-   * policy for the service account), the closest (i.e. the most specific) dry-
-   * run policy will be used for the dry-run functionality and the closest
-   * enforcement policy will be used for the enforcement.
+   * service account. If a service account is subject to multiple policies (for
+   * example, if there is a policy for all service accounts in a project and a
+   * policy for the service account), the closest (that is, the most specific)
+   * dry-run policy is used for the dry-run functionality and the closest
+   * enforcement policy is used for enforcement.
    *
    * @param string $serviceAccount
    */
