@@ -5122,34 +5122,27 @@
         },
         {
             "name": "wpoets/google-handler",
-            "version": "1.0.0",
+            "version": "1.1.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/WPoets/google-handler.git",
-                "reference": "13f6010add900b12acf5fb4b11d069137593eb95"
+                "reference": "18f7baea79757615e9a90380d765b42f34f17db1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/WPoets/google-handler/zipball/13f6010add900b12acf5fb4b11d069137593eb95",
-                "reference": "13f6010add900b12acf5fb4b11d069137593eb95",
+                "url": "https://api.github.com/repos/WPoets/google-handler/zipball/18f7baea79757615e9a90380d765b42f34f17db1",
+                "reference": "18f7baea79757615e9a90380d765b42f34f17db1",
                 "shasum": ""
             },
             "require": {
-                "google/apiclient": "^2.7",
+                "composer/installers": "^2.4",
+                "google/apiclient": "^2.15",
                 "oomphinc/composer-installers-extender": "^2.0",
                 "php": ">=7.0"
             },
             "type": "awesome-handler",
             "extra": {
-                "installer-name": "google",
-                "installer-paths": {
-                    "extra-handlers/{$name}/": [
-                        "type:awesome-handler"
-                    ]
-                },
-                "installer-types": [
-                    "awesome-handler"
-                ]
+                "installer-name": "google"
             },
             "notification-url": "https://packagist.org/downloads/",
             "license": [
@@ -5173,10 +5166,10 @@
             "support": {
                 "docs": "https://www.getawesomestudio.com/enterprise-tutorial/",
                 "issues": "https://github.com/WPoets/google-handler/issues",
-                "source": "https://github.com/WPoets/google-handler/tree/1.0.0"
+                "source": "https://github.com/WPoets/google-handler/tree/1.1.2"
             },
-            "time": "2020-11-16T06:20:34+00:00",
-            "published-time": "2020-11-16T06:37:02+00:00"
+            "time": "2026-12-17T09:20:54+00:00",
+            "published-time": "2026-12-17T09:56:18+00:00"
         },
         {
             "name": "wpoets/jwt-handler",
