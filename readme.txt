@@ -2,7 +2,7 @@
 Contributors: wpoets, thecancerus
 Tags: shortcodes, shortcode, site-builder, website builder, low-code platform, no-code platform
 Requires at least: 7.0
-Tested up to: 7.1
+Tested up to: 7.2
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
