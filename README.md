@@ -15,6 +15,13 @@ Initial setup requires configuration in wp-config.php.
 
 ### Changelog 
 
+##### 1.2.1
+* Improved: block rendering in the Editor; it is still not perfect, but much better than it was for most blocks.
+* Fixed: Label column was getting squeezed in Sync Table
+* Fixed: 404 is fixed in code: “View Items” now fetches a production release’s details from production
+* Fixed: Updated support for closing the /awx/v1/posts to handle the posts list for cpts that have show_in_rest set to false.
+* Fixed: Post select rendering was not working properly.
+
 ##### 1.2.0
 * Improved: AWX Sync code deploy — push Awesome code from a development site to production: Core modules, service modules, apps (definition plus config and module collections, optionally their pages and posts), Gutenberg block definitions, ACF blocks (the `gutenberg-blocks` module and ACF field groups) and managed patterns.
 * Improved: New "Deploy Code" screen under Awesome Enterprise — tick collections or single modules, review a diff against production (new / changed / edited on target / unchanged / only on target), untick rows, deploy with progress and resume, and save selections as named deployment sets.
