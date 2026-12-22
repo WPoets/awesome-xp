@@ -51,6 +51,9 @@
         }
     },
     "config": {
+        "platform": {
+            "php": "8.2.0"
+        },
 		"process-timeout": 600,
         "sort-packages": true,
         "allow-plugins": {
