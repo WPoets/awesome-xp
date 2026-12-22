@@ -15,7 +15,10 @@ Initial setup requires configuration in wp-config.php.
 
 ### Changelog 
 
-##### 1.2.1
+##### 1.2.3
+* Fixed: Update from GitHub was broken.
+
+##### 1.2.2
 * Fixed: Update from GitHub was broken.
 
 ##### 1.2.1
