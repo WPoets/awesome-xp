@@ -16,6 +16,9 @@ Initial setup requires configuration in wp-config.php.
 ### Changelog 
 
 ##### 1.2.1
+* Fixed: Update from GitHub was broken.
+
+##### 1.2.1
 * Improved: block rendering in the Editor; it is still not perfect, but much better than it was for most blocks.
 * Fixed: Label column was getting squeezed in Sync Table
 * Fixed: 404 is fixed in code: “View Items” now fetches a production release’s details from production
