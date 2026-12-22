@@ -38,10 +38,12 @@ define('AWE_VERSION',$plugin_data['Version']);
 
 
 $myUpdateChecker = \YahnisElsts\PluginUpdateChecker\v5\PucFactory::buildUpdateChecker(
-  'https://github.com/WPoets/awesome-no-code-platform',
+  'https://github.com/WPoets/awesome-xp',
   __FILE__,
-  'awesome-no-code-platform'
+  'awesome-xp'
 );
+
+$myUpdateChecker->setBranch('main');
 
 //Optional: Check for automatical release
 $myUpdateChecker->getVcsApi()->enableReleaseAssets();
