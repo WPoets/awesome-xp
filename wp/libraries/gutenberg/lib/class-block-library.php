@@ -703,6 +703,19 @@ class BlockLibrary
     }
 
     /**
+     * Glob pattern for one block's compiled files: {slug}-{md5}.{ext}.
+     * Matches the full hash, so "aw-card" does not match "aw-card-grid" files.
+     *
+     * @param string $slug Block slug
+     * @param string $ext 'css' or 'js'
+     * @return string
+     */
+    private function get_asset_glob($slug, $ext)
+    {
+        return $slug . '-' . str_repeat('[0-9a-f]', 32) . '.' . $ext;
+    }
+
+    /**
      * Unlink matching asset files in a writable directory, optionally preserving one filename.
      *
      * @param string $dir Base directory
@@ -743,7 +756,7 @@ class BlockLibrary
         $ext = $type === 'js' ? 'js' : 'css';
 
         $current_file = "{$slug}-{$current_hash}.{$ext}";
-        $this->unlink_matching_assets($dir, "{$slug}-*.{$ext}", $current_file);
+        $this->unlink_matching_assets($dir, $this->get_asset_glob($slug, $ext), $current_file);
     }
 
     /**
@@ -757,8 +770,8 @@ class BlockLibrary
             return;
         }
 
-        $this->unlink_matching_assets($this->get_css_dir(), "{$slug}-*.css");
-        $this->unlink_matching_assets($this->get_js_dir(), "{$slug}-*.js");
+        $this->unlink_matching_assets($this->get_css_dir(), $this->get_asset_glob($slug, 'css'));
+        $this->unlink_matching_assets($this->get_js_dir(), $this->get_asset_glob($slug, 'js'));
     }
 
     /**
