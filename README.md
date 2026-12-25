@@ -15,6 +15,9 @@ Initial setup requires configuration in wp-config.php.
 
 ### Changelog 
 
+##### 1.2.4
+* Fixed: Export to XML was broken
+
 ##### 1.2.3
 * Fixed: Update from GitHub was broken.
 
