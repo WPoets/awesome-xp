@@ -20,7 +20,15 @@ var import_export={};
 		event.preventDefault();
 		selected_items='';
 		if(action=='selected'){
-			selected_items = jQuery(".export form").serialize();
+			// Only the clicked button's own form: other forms in the panel carry their own
+			// "action" field, which would override awesome_export_code in the URL.
+			var form = jQuery(active_btn.form);
+			if(!form.find('input[name="services[]"]:checked, input[name="apps[]"]:checked').length){
+				ladda.stop();
+				alert('Please select at least one service or app to export.');
+				return;
+			}
+			selected_items = form.serialize();
 		}	
 		url=ajaxurl+'?action=awesome_export_code&awx_nonce='+encodeURIComponent(awxIE.nonce)+'&activity='+action+'&format='+format+'&file_slug='+file_slug+'&'+selected_items;
 		ladda.stop();	
