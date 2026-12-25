@@ -73,10 +73,6 @@ function awesome_export_wp( $args = array() ) {
 	 * @param array $args An array of export arguments.
 	 */
 
-	header( 'Content-Description: File Transfer' );
-	header( 'Content-Disposition: attachment; filename=' . $args['filename'] );
-	header( 'Content-Type: text/xml; charset=' . get_option( 'blog_charset' ), true );
-
 	$post_types = array();
 	
 	switch($args['activity']){
@@ -146,6 +142,15 @@ function awesome_export_wp( $args = array() ) {
 			}
 			break;
 	}
+
+	// Nothing to export: stop here rather than run an invalid "IN ()" query.
+	if ( empty( $post_types ) ) {
+		wp_die( 'Nothing to export. Please select at least one service or app.' );
+	}
+
+	header( 'Content-Description: File Transfer' );
+	header( 'Content-Disposition: attachment; filename=' . $args['filename'] );
+	header( 'Content-Type: text/xml; charset=' . get_option( 'blog_charset' ), true );
 
 	$esses      = array_fill( 0, count( $post_types ), '%s' );
 
@@ -470,7 +475,12 @@ function awesome_export_wp( $args = array() ) {
 	<wp:base_site_url><?php echo wxr_site_url(); ?></wp:base_site_url>
 	<wp:base_blog_url><?php bloginfo_rss( 'url' ); ?></wp:base_blog_url>
 
-	<?php wxr_authors_list( $post_ids ); ?>
+	<?php
+	// With no IDs wxr_authors_list() would list every author on the site.
+	if ( $post_ids ) {
+		wxr_authors_list( $post_ids );
+	}
+	?>
 
 	<?php foreach ( $cats as $c ) : ?>
 	<wp:category>

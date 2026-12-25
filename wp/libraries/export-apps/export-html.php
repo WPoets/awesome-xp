@@ -86,6 +86,11 @@ function awesome_export_html( $args = array() ) {
 			}
 	}
 
+	// Nothing to export: stop here rather than run an invalid "IN ()" query.
+	if ( empty( $post_types ) ) {
+		wp_die( 'Nothing to export. Please select at least one service or app.' );
+	}
+
 	$esses      = array_fill( 0, count( $post_types ), '%s' );
 
 
@@ -168,7 +173,7 @@ function awesome_export_html( $args = array() ) {
 				$collection_directory = $collection_base_directory. $post_type;
 				$file = $collection_directory . '/settings.json'; 
 				
-				$sql="select meta_key,meta_value from  wp_postmeta  where post_id='" . $settings_list[$post_type] . "'";
+				$sql="select meta_key,meta_value from {$wpdb->postmeta} where post_id='" . $settings_list[$post_type] . "'";
 				$results =aw2_library::get_results($sql);
 				
 				foreach($results as $result){
