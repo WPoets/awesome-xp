@@ -550,6 +550,27 @@ class Abilities_Registry
                 ]
             ],
 
+            'awesome/cache-flush' => [
+                'label'       => 'Cache Flush',
+                'description' => 'Clears the Awesome caches so changed modules, design tokens and apps take effect. Prefer the narrowest scope. Does not clear page caches outside WordPress (NGINX/FastCGI, CDN).',
+                'category'    => 'awesome-lifecycle',
+                'tier'        => 'author',
+                'operation'   => \aw2\abilities\operations\lifecycle\Cache_Flush::class,
+                'input_schema' => [
+                    'type'       => 'object',
+                    'properties' => [
+                        'scope' => [
+                            'type'        => 'string',
+                            'enum'        => ['env', 'module', 'global', 'wp_object', 'all'],
+                            'default'     => 'env',
+                            'description' => 'env: apps, handlers, settings, content types, design tokens and global styles. module: one module (needs post_type and slug). global: the whole Awesome cache database, global styles and the block registry. wp_object: the WordPress object cache. all: global plus wp_object.'
+                        ],
+                        'post_type' => ['type' => 'string', 'description' => 'Module post type, for scope module, e.g. awesome_core'],
+                        'slug'      => ['type' => 'string', 'description' => 'Module slug, for scope module, e.g. tokens']
+                    ]
+                ]
+            ],
+
             // Debug
             'awesome/log-list' => [
                 'label'       => 'Log List',

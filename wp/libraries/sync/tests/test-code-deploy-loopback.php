@@ -65,6 +65,9 @@ if (!class_exists('WP_CLI')) {
 }
 require_once dirname(__DIR__) . '/sync-init.php';
 aw2\sync\init();
+if (!function_exists('aw2\global_cache\flush')) {
+	eval('namespace aw2\global_cache; function flush($atts, $content = null, $shortcode = null) { return ""; }');
+}
 do_action('init');
 
 use aw2\sync\Code_Catalog;

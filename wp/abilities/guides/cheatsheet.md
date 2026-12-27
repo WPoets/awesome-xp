@@ -10,10 +10,22 @@ Source: failures observed while building the blog list and single-post blocks on
 3. `awesome/template-validate` with `context: "block"`. On success it returns a `validation_token`.
 4. `awesome/block-update` (or `block-create`) with the **identical string** and the token. The token is bound to the exact string. Changing a single character, including a mistyped `attr_name`, gives `invalid_validation_token`. Re-validate after any edit.
 5. `awesome/version-publish` with `artifact_type`, `slug` and `version`.
-6. **Purge caches.** Publishing alone does not change live pages. Purge the Awesome global cache and the blocks cache, plus the NGINX cache if one is present (Awesome Enterprise admin page: "Purge Global Cache", "Purge Blocks", "Purge NGINX Cache"; links carry a nonce, so re-read them from the page each time). `awesome/blocks-flush` is not sufficient on its own.
+6. **Purge caches.** Publishing alone does not change live pages. Call `awesome/cache-flush` with the narrowest scope that covers the change (see 1.1). For block changes also call `awesome/blocks-flush`, which is not sufficient on its own. If the site has an NGINX or CDN page cache, purge that separately (Awesome Enterprise admin page: "Purge NGINX Cache"; the link carries a nonce, so re-read it from the page each time).
 7. Verify on a **live page**, not only in preview. `awesome/template-preview` renders the body only: no `[templates.add render]` wrapper, no real post context. Use `[env.set ...]` to simulate state in preview.
 
 Tip: `awesome/log-list` shows recent exceptions after publish.
+
+### 1.1 `awesome/cache-flush` scopes
+
+| Changed | Scope |
+|---|---|
+| Design tokens (`awesome_core/tokens`), apps, core or service handlers, settings, content types | `env` (default) |
+| One module | `module` with `post_type` and `slug` |
+| Many modules, or unsure | `global` (whole Awesome cache database, global styles, block registry) |
+| WordPress object cache | `wp_object` |
+| Everything above | `all` |
+
+A `cache_flush_failed` error lists the result of each cache under `details.caches`.
 
 ## 2. Rules and gotchas
 
@@ -76,7 +88,7 @@ Never interpolate raw values. Build table names from `wpdb.prefix` via `str.crea
 
 - Validator errors carry a rule id and a generic `fix_hint`, but **no line number or snippet**. Locate the offending code by reading your template or bisecting.
 - FSE templates and template parts cannot be edited through these abilities. Blocks used in templates run on their **default attributes**.
-- Cache purge is not an ability; it requires the admin-page links.
+- NGINX and CDN page caches cannot be purged through an ability; use the admin-page link or the host's tools.
 - `template-preview` does not reproduce page context (current post, query vars) unless you simulate it.
 
 ## 4. Pre-publish checklist
@@ -98,5 +110,5 @@ Suggested way to expose this from the Awesome XP plugin:
 2. Return rule id, line/column, offending snippet and a good example from `template-validate`.
 3. Add a `validator-rules` topic to `awesome/guide-read`.
 4. Add a read-only `awesome/validator-rules` ability returning the registry as structured data.
-5. Add `awesome/cache-purge` (scopes: global, blocks, nginx) or a `purge` option on `version-publish`.
+5. Add an NGINX scope to `awesome/cache-flush`, or a `purge` option on `version-publish`.
 6. Add an "Authoring rules" page in Awesome Enterprise, rendered from the same registry.

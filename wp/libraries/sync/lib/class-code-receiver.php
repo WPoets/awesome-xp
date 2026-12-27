@@ -17,6 +17,8 @@
  */
 namespace aw2\sync;
 
+use aw2\cache\Cache_Flusher;
+
 if (!\class_exists(__NAMESPACE__ . '\\Code_Item')) {
 	require_once __DIR__ . '/class-code-item.php';
 }
@@ -344,7 +346,7 @@ class Code_Receiver {
 			$id = (int) $existing->ID;
 			self::stamp($id, $kind, $item->meta_skipped, $item_hash);
 			if ($kind === 'styles') {
-				self::clear_global_styles_cache($slug);
+				Cache_Flusher::global_styles($slug);
 			}
 			$result = array('action' => 'unchanged', 'post_id' => $id, 'revision_id' => Receiver::latest_revision($id), 'key' => $key, 'kind' => $kind, 'post_type' => $post_type, 'slug' => $slug, 'warnings' => array());
 			Step_Store::record($run_id, $step_id, self::STEP_TYPE_CODE, $key, 'done', $result);
@@ -386,7 +388,7 @@ class Code_Receiver {
 					\wp_set_post_terms($id, array($slug), 'wp_theme');
 				}
 				self::force_slug($id, $save_slug, $warnings);
-				self::clear_global_styles_cache($slug);
+				Cache_Flusher::global_styles($slug);
 			} else {
 				self::force_slug($id, $slug, $warnings);
 			}
@@ -784,19 +786,17 @@ class Code_Receiver {
 		}
 		$written = self::written_in_run($run_id);
 
-		if (\function_exists('\\aw2\\global_cache\\flush')) {
-			\aw2\global_cache\flush(null, null, null);
+		// The writes are already done, so a cache that cannot be cleared is reported, not fatal.
+		$cache_errors = Cache_Flusher::errors(Cache_Flusher::everything());
+		$warnings = array();
+		if (!empty($cache_errors)) {
+			$warnings[] = array('code' => 'cache_flush_failed', 'message' => 'Some caches on the target were not flushed; old code may be served until they expire. ' . \implode('; ', $cache_errors));
 		}
-
-		self::clear_global_styles_cache();
 		self::clear_nav_menu_cache();
 
 		$recompiled = array();
 		if (\function_exists('\\aw2\\gutenberg_blocks\\dgb')) {
 			$dgb = \aw2\gutenberg_blocks\dgb();
-			if (\is_object($dgb) && \method_exists($dgb, 'invalidate_registry')) {
-				$dgb->invalidate_registry();
-			}
 			if (\is_object($dgb) && \method_exists($dgb, 'recompile_single_block_assets')) {
 				foreach ($written['blocks'] as $slug) {
 					$dgb->recompile_single_block_assets($slug);
@@ -850,10 +850,11 @@ class Code_Receiver {
 		\do_action('awx_sync_after_code_deploy', $run_id, $written);
 
 		$result = array(
-			'flushed'            => true,
+			'flushed'            => empty($cache_errors),
 			'blocks_recompiled'  => $recompiled,
 			'rewrite_flushed'    => $rewrite,
 			'written'            => \count($written['items']),
+			'warnings'           => $warnings,
 		);
 		Step_Store::record($run_id, $step_id, self::STEP_TYPE_FINALIZE, null, 'done', $result);
 		return $result;
@@ -923,26 +924,6 @@ class Code_Receiver {
 	/** Find the global styles post for a theme on this site. */
 	public static function find_styles_post(string $theme_slug): ?\WP_Post {
 		return Code_Catalog::find_styles_post($theme_slug);
-	}
-
-	/** Flush transients and cache for global styles. */
-	public static function clear_global_styles_cache(?string $theme = null): void {
-		if ($theme === null && \function_exists('get_stylesheet')) {
-			$theme = \get_stylesheet();
-		}
-		if (\function_exists('wp_clean_theme_json_cache')) {
-			\wp_clean_theme_json_cache();
-		}
-		if ($theme !== null && $theme !== '') {
-			\delete_transient('global_styles_' . $theme);
-			\delete_transient('wp_global_styles_' . $theme);
-			if (\function_exists('wp_cache_delete')) {
-				\wp_cache_delete('wp_global_styles_' . $theme, 'themes');
-				\wp_cache_delete('global_styles_' . $theme, 'themes');
-			}
-		}
-		\delete_transient('global_styles');
-		\delete_transient('wp_global_styles');
 	}
 
 	/** Find a navigation menu term by slug. */

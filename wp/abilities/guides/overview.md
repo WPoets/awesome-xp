@@ -1,12 +1,12 @@
 # Awesome XP — Authoring Overview & Workflow
 
-Awesome XP exposes 31 abilities through the WordPress Abilities API and MCP Adapter to let AI agents develop services, apps, and Gutenberg blocks safely and reliably.
+Awesome XP exposes 32 abilities through the WordPress Abilities API and MCP Adapter to let AI agents develop services, apps, and Gutenberg blocks safely and reliably.
 
 ## The Agent Lifecycle
 Every agent must follow this exact progression:
 **orient → discover → validate → preview → save draft → publish**
 
-Agents never write live artifacts directly. All authoring operations create or update drafts. Promotion to live is handled via the separate `awesome/version-publish` lifecycle ability.
+Agents never write live artifacts directly. All authoring operations create or update drafts. Promotion to live is handled via the separate `awesome/version-publish` lifecycle ability. After publishing or changing modules, tokens or apps, call `awesome/cache-flush` so the change shows on live pages.
 
 ## Core Rule: Reuse Before Creating
 When requested to build a UI element or block:

@@ -68,12 +68,21 @@ class apps_setup_wp
 			return;
 		}
 
+		if ($action == 'failed') {
+			add_action('admin_notices', function () {
+				echo '<div class="notice notice-error is-dismissible"><p>Awesome Cache could not be purged completely. See the PHP error log for details.</p></div>';
+			});
+			return;
+		}
+
+		$result = 'done';
 		switch ($action) {
 			case 'global':
 				check_admin_referer('global_nonced-purge_all');
-				\aw2\global_cache\flush(null, null, null);
-				if (function_exists('aw2\gutenberg_blocks\dgb')) {
-					\aw2\gutenberg_blocks\dgb()->invalidate_registry();
+				$errors = \aw2\cache\Cache_Flusher::errors(\aw2\cache\Cache_Flusher::everything());
+				if ($errors) {
+					error_log('Awesome XP: cache purge failed. ' . implode('; ', $errors));
+					$result = 'failed';
 				}
 				break;
 			case 'session':
@@ -99,7 +108,7 @@ class apps_setup_wp
 				break;
 		}
 
-		wp_redirect(esc_url_raw(add_query_arg(array('awesome_purge' => 'done'))));
+		wp_redirect(esc_url_raw(add_query_arg(array('awesome_purge' => $result))));
 	}
 
 
