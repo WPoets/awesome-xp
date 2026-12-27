@@ -400,11 +400,14 @@
 	function ProgressPanel(props) {
 		var view = props.view;
 		var p = view.progress || { done: 0, total: 0 };
+		var finalize = (view.steps || []).filter(function (x) { return x.type === 'finalize' && x.result; })[0];
+		var flushFailed = !!finalize && finalize.result.flushed === false;
 		return el('div', { className: 'awx-panel' },
 			el('h2', null, view.status === 'done' ? __('Deployed', 'awesome-xp') : (view.status === 'failed' ? __('Deployment stopped', 'awesome-xp') : __('Deploying…', 'awesome-xp'))),
 			el('progress', { className: 'awx-progress', max: p.total || 1, value: p.done }), ' ', p.done + ' / ' + p.total,
 			props.error ? el(C.Notice, { status: 'error', isDismissible: false }, el('code', null, props.error.code), ' ', props.error.message, props.error.nextStep ? el('div', null, props.error.nextStep) : null) : null,
-			view.status === 'done' ? el(C.Notice, { status: 'success', isDismissible: false }, __('All steps completed on', 'awesome-xp') + ' ' + view.target_url + '. ' + __('Caches were flushed and block assets recompiled.', 'awesome-xp')) : null,
+			view.status === 'done' ? el(C.Notice, { status: 'success', isDismissible: false }, __('All steps completed on', 'awesome-xp') + ' ' + view.target_url + '. ' + (flushFailed ? '' : __('Caches were flushed and block assets recompiled.', 'awesome-xp'))) : null,
+			flushFailed ? (finalize.result.warnings || []).map(function (w, i) { return el(C.Notice, { key: 'w' + i, status: 'warning', isDismissible: false }, w.message); }) : null,
 			el(StepList, { steps: view.steps }),
 			el('div', { className: 'awx-actions' },
 				view.status === 'failed' || view.status === 'blocked' ? el(C.Button, { variant: 'primary', onClick: props.onResume, disabled: props.busy }, __('Re-plan and resume', 'awesome-xp')) : null,

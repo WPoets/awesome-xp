@@ -78,6 +78,8 @@ require_once AWX_ABILITIES_PATH . 'operations/lifecycle/class-version-list.php';
 require_once AWX_ABILITIES_PATH . 'operations/lifecycle/class-version-publish.php';
 require_once AWX_ABILITIES_PATH . 'operations/lifecycle/class-version-rollback.php';
 require_once AWX_ABILITIES_PATH . 'operations/lifecycle/class-blocks-flush.php';
+require_once dirname(__DIR__) . '/libraries/cache-flusher.php';
+require_once AWX_ABILITIES_PATH . 'operations/lifecycle/class-cache-flush.php';
 
 // Debug
 require_once AWX_ABILITIES_PATH . 'operations/debug/class-log-list.php';

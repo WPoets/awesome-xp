@@ -47,6 +47,7 @@ require_once __DIR__ . '/lib/class-manifest-store.php';
 require_once __DIR__ . '/lib/class-request-auth.php';
 require_once __DIR__ . '/lib/class-service-user.php';
 require_once __DIR__ . '/lib/class-receiver.php';
+require_once dirname(__DIR__) . '/cache-flusher.php';
 require_once __DIR__ . '/lib/class-code-receiver.php';
 require_once __DIR__ . '/lib/class-media-handler.php';
 require_once __DIR__ . '/lib/class-prod-routes.php';

@@ -626,6 +626,11 @@ class Sync_CLI_Command extends \WP_CLI_Command
             }
             if (!empty($r['step'])) {
                 $bar->tick(1, sprintf('%s %s', $r['step']['type'], (string) ($r['step']['object_uuid'] ?? '')));
+                if ($r['step']['type'] === 'finalize') {
+                    foreach ((array) ($r['step']['result']['warnings'] ?? []) as $w) {
+                        \WP_CLI::warning($w['message']);
+                    }
+                }
             }
             if ($r['status'] === 'done') {
                 $bar->finish();
