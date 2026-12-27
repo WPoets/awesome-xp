@@ -223,6 +223,28 @@ class WP_Site_Resolver implements Site_Resolver {
 		return $url ? $url : null;
 	}
 
+	public function post_path(int $post_id): ?string {
+		$post = \get_post($post_id);
+		if (!$post) {
+			return null;
+		}
+		// Unpublished posts have ?page_id= links, so ask for the link of a published copy. The copy
+		// must stay 'raw': with any other filter get_page_link() reloads the post from the database.
+		$post = clone $post;
+		$post->post_status = 'publish';
+		$post->post_name   = $post->post_name !== '' ? $post->post_name : \sanitize_title($post->post_title, (string) $post_id);
+		$post->filter      = 'raw';
+		$url  = (string) \get_permalink($post);
+		$home = $this->home_url();
+		if ($url === $home) {
+			return '';
+		}
+		if (0 !== \strpos($url, $home . '/') || false !== \strpos($url, '?')) {
+			return null;
+		}
+		return \substr($url, \strlen($home) + 1);
+	}
+
 	public function post_info(int $post_id): ?array {
 		$post = \get_post($post_id);
 		if (!$post || $post->post_type === 'attachment' || $post->post_type === 'revision') {

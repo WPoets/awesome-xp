@@ -27,6 +27,8 @@ class Extractor {
 	private $site;
 	/** @var Transformer */
 	private $transformer;
+	/** @var array post id => [ 'page' or reusable block uuid => 'id'|'link' ] for the manifest being built */
+	private $post_use = array();
 
 	public function __construct(Site_Resolver $site, Transformer $transformer) {
 		$this->site        = $site;
@@ -39,7 +41,8 @@ class Extractor {
 	 *   page: {uuid,id,type,slug,title,status,date,parent_uuid,author_login,template,content,hash,featured_media,terms[]},
 	 *   media:  [uuid => {uuid,id,sha256,mime,bytes,alt,title,file}],
 	 *   blocks: [ {uuid,id,slug,title,hash,pattern_slug,content} ] in dependency order (leaves first),
-	 *   posts:  [uuid => {uuid,id,type,slug}],
+	 *   posts:  [uuid => {uuid,id,type,slug,title,path,used_in}],
+	 *   self:   the same record for the page itself, or null when nothing links to it,
 	 *   terms:  [key  => {taxonomy,slug,name,parent}],
 	 *   dgb_blocks: [slug => version|null],
 	 *   modules: [slug],
@@ -65,6 +68,8 @@ class Extractor {
 
 		$agg = new Transform_Result();
 		$agg->merge($page);
+		$this->post_use = array();
+		$this->note_post_use($page, 'page');
 
 		// Reusable blocks, leaves first.
 		$ordered = array();
@@ -115,13 +120,7 @@ class Extractor {
 			if ((int) $id === $post_id) {
 				continue;
 			}
-			$p = $this->site->post_info((int) $id);
-			$posts[$uuid] = array(
-				'uuid' => $uuid,
-				'id'   => (int) $id,
-				'type' => $p ? $p['type'] : null,
-				'slug' => $p ? $p['slug'] : null,
-			);
+			$posts[$uuid] = $this->linked_post((int) $id, $uuid);
 		}
 
 		// dgb block definitions to verify on the target.
@@ -163,6 +162,7 @@ class Extractor {
 			'media'      => $media,
 			'blocks'     => $ordered,
 			'posts'      => $posts,
+			'self'       => isset($agg->refs['posts'][$post_id]) ? $this->linked_post($post_id, (string) $info['uuid']) : null,
 			'terms'      => $agg->refs['terms'],
 			'dgb_blocks' => $dgb,
 			'modules'    => \array_keys($agg->refs['modules']),
@@ -188,6 +188,7 @@ class Extractor {
 			throw new Sync_Exception('post_without_uuid', "Reusable block #{$block_id} has no sync UUID.");
 		}
 		$agg = new Transform_Result();
+		$this->post_use = array();
 		$ordered = array();
 		$visited = array();
 		$this->visit_block($block_id, array(), $visited, $ordered, $agg);
@@ -205,8 +206,7 @@ class Extractor {
 		}
 		$posts = array();
 		foreach ($agg->refs['posts'] as $id => $uuid) {
-			$p = $this->site->post_info((int) $id);
-			$posts[$uuid] = array('uuid' => $uuid, 'id' => (int) $id, 'type' => $p ? $p['type'] : null, 'slug' => $p ? $p['slug'] : null);
+			$posts[$uuid] = $this->linked_post((int) $id, $uuid);
 		}
 		$dgb = array();
 		foreach (\array_keys($agg->refs['dgb']) as $slug) {
@@ -223,6 +223,26 @@ class Extractor {
 			'modules'    => \array_keys($agg->refs['modules']),
 			'post_types' => \array_keys($agg->refs['post_types']),
 			'warnings'   => $agg->warnings,
+		);
+	}
+
+	/** Remember which item references each post, and whether by id or only by URL. */
+	private function note_post_use(Transform_Result $r, string $item): void {
+		foreach (\array_keys($r->refs['posts']) as $id) {
+			$this->post_use[$id][$item] = isset($r->refs['post_ids'][$id]) ? 'id' : 'link';
+		}
+	}
+
+	private function linked_post(int $id, string $uuid): array {
+		$p = $this->site->post_info($id);
+		return array(
+			'uuid'    => $uuid,
+			'id'      => $id,
+			'type'    => $p ? $p['type'] : null,
+			'slug'    => $p ? $p['slug'] : null,
+			'title'   => $p ? (string) ($p['title'] ?? '') : '',
+			'path'    => $this->site->post_path($id),
+			'used_in' => $this->post_use[$id] ?? array(),
 		);
 	}
 
@@ -254,6 +274,7 @@ class Extractor {
 			$this->visit_block((int) $child, $stack, $visited, $ordered, $agg);
 		}
 		$agg->merge($r);
+		$this->note_post_use($r, (string) $info['uuid']);
 		$visited[$block_id] = true;
 		$ordered[] = array(
 			'uuid'         => $info['uuid'],

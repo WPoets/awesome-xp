@@ -16,6 +16,7 @@ class Transform_Result {
 	 * References found while neutralising, keyed by local id (or term key).
 	 * media:  [attachment_id => uuid]
 	 * posts:  [post_id => uuid]
+	 * post_ids: [post_id => true]      (the posts referenced by id, not only by URL)
 	 * blocks: [wp_block_id => uuid]
 	 * terms:  ['taxonomy:slug' => ['taxonomy','slug','name','parent']]
 	 * dgb:    [slug => true]
@@ -25,6 +26,7 @@ class Transform_Result {
 	public $refs = array(
 		'media'      => array(),
 		'posts'      => array(),
+		'post_ids'   => array(),
 		'blocks'     => array(),
 		'terms'      => array(),
 		'dgb'        => array(),

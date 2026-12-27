@@ -183,6 +183,24 @@ $m3 = $manifest; $m3['content'] = array();
 $same = Code_Planner::rows($m3, $all_same, array());
 assert_true($same['summary']['nothing_to_do'] === true && $same['selected_default'] === array(), 'all unchanged → nothing to do, nothing ticked');
 
+echo "\n=== 3b. Pages referencing pages by ID ===\n";
+$ref_plan = function (array $order) use ($manifest, $answer) {
+	$m = $manifest;
+	$m['content'] = $subs = array();
+	foreach ($order as $i => $name) {
+		$m['content'][$i] = array('kind' => 'page', 'post_id' => $name === 'a' ? 91 : 92, 'app' => 'crm', 'title' => $name, 'manifest' => array('page' => array('uuid' => 'uuid-' . $name)));
+		$subs[$i] = array('answer' => array('page' => array('status' => 'missing')), 'built' => array('steps' => array(), 'warnings' => array(), 'summary' => array(),
+			'blockers' => $name === 'a' ? array(array('code' => 'linked_post_required', 'post_uuid' => 'uuid-b', 'message' => 'b is missing.')) : array()));
+	}
+	foreach (Code_Planner::rows($m, $answer, $subs)['rows'] as $r) {
+		if ($r['key'] === 'page:91') { return $r; }
+	}
+};
+$r = $ref_plan(array('b', 'a'));
+assert_true($r['selectable'] && in_array('linked_post_in_run', array_column($r['warnings'], 'code'), true), 'a referenced page written earlier in the run does not block');
+$r = $ref_plan(array('a', 'b'));
+assert_true($r['status'] === 'blocked' && !$r['selectable'], 'a referenced page written later in the run blocks');
+
 echo "\n=== 4. Steps ===\n";
 $plan['subplans'] = $subplans;
 $built = Code_Planner::steps($plan, $plan['selected_default'], $uuid_gen);

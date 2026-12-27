@@ -90,6 +90,10 @@ class Fake_Site implements Site_Resolver {
 		return null;
 	}
 	public function post_permalink(int $id): ?string { return isset($this->posts[$id]) ? $this->posts[$id]['url'] : null; }
+	public function post_path(int $id): ?string {
+		if (!isset($this->posts[$id]) || strpos($this->posts[$id]['url'], '?') !== false) return null;
+		return ltrim((string) parse_url($this->posts[$id]['url'], PHP_URL_PATH), '/');
+	}
 	public function post_info(int $id): ?array {
 		if (!isset($this->posts[$id])) return null;
 		$p = $this->posts[$id];

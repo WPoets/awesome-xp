@@ -52,6 +52,12 @@ interface Site_Resolver {
 	public function post_permalink(int $post_id): ?string;
 
 	/**
+	 * Path below the home URL (no leading slash) where the post is, or will be
+	 * once published. Null when its URL only works on this site, e.g. ?page_id=12.
+	 */
+	public function post_path(int $post_id): ?string;
+
+	/**
 	 * Everything the extractor needs about a post, or null when missing:
 	 * ['id','uuid','type','slug','title','status','date','parent' (id|0),'author_login','template',
 	 *  'content' (raw post_content),'thumbnail_id' (int|0),'terms' => [term_info, ...]]

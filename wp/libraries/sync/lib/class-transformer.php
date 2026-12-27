@@ -502,6 +502,7 @@ class Transformer {
 				return $value;
 			}
 			$this->result->refs['posts'][$id] = $uuid;
+			$this->result->refs['post_ids'][$id] = true;
 			return self::T_POST . $uuid;
 		}
 		if (\is_string($value) && null !== ($uuid = self::token_body($value, self::T_POST))) {

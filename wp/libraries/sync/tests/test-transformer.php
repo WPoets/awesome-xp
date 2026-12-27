@@ -48,6 +48,7 @@ require_once $lib . 'class-reference-registry.php';
 require_once $lib . 'class-transform-result.php';
 require_once $lib . 'class-transformer.php';
 require_once $lib . 'class-extractor.php';
+require_once $lib . 'class-planner.php';
 require_once __DIR__ . '/class-fake-site.php';
 
 use aw2\sync\Block_Serializer;
@@ -398,6 +399,64 @@ try {
 	$caught = $e;
 }
 assert_true($caught !== null && $caught->code_slug === 'post_not_found', 'unknown post fails the preflight');
+
+// ---- Linked pages the target does not have ------------------------------------
+echo "\n=== Linked pages missing on the target ===\n";
+$L = function ($n) { return sprintf('77777777-0000-4000-8000-%012d', $n); };
+$src = new Fake_Site('https://dev.example.com');
+$dst = new Fake_Site('https://www.example.com');
+$src->posts = array(
+	200 => array('uuid' => $L(200), 'slug' => 'landing', 'title' => 'Landing', 'url' => 'https://dev.example.com/landing/', 'content' => ''),
+	201 => array('uuid' => $L(201), 'slug' => 'team', 'title' => 'Team', 'url' => 'https://dev.example.com/about/team/'),
+	202 => array('uuid' => $L(202), 'slug' => 'odd', 'title' => 'Odd', 'url' => 'https://dev.example.com/odd/?page_id=202'),
+);
+$src->blocks = array(700 => array('uuid' => $L(700), 'slug' => 'cta', 'title' => 'CTA', 'content' => '<!-- wp:paragraph --><p><a href="https://dev.example.com/about/team/">Team</a></p><!-- /wp:paragraph -->'));
+$reg  = Reference_Registry::instance();
+$t_src = new Transformer($src, $reg);
+$t_dst = new Transformer($dst, $reg);
+$link  = function ($url) { return '<!-- wp:paragraph --><p><a href="' . $url . '">x</a></p><!-- /wp:paragraph -->'; };
+$by_id = '<!-- wp:navigation-link {"label":"Team","type":"page","id":201,"url":"https://dev.example.com/about/team/"} /-->';
+$plan_for = function ($content, array $answer = array()) use ($src, $t_src) {
+	$src->posts[200]['content'] = $content;
+	$m = (new Extractor($src, $t_src))->analyze(200);
+	$answer += array('page' => array('status' => 'missing', 'type_allowed' => true), 'posts' => array(), 'blocks' => array());
+	foreach ($m['posts'] as $uuid => $p) {
+		$answer['posts'] += array($uuid => array('status' => 'missing'));
+	}
+	$built = \aw2\sync\Planner::build($m, $answer, array('push_allowed' => true, 'unfiltered_html' => true), function () { return 'id'; });
+	return array($m, $answer, $built);
+};
+$codes = function ($list) { return array_column($list, 'code'); };
+
+list($m, $ans, $b) = $plan_for($link('https://dev.example.com/about/team/'));
+assert_true($codes($b['blockers']) === array() && $codes($b['warnings']) === array('linked_post_missing'), 'URL link to a missing page is a warning, not a blocker');
+assert_contains('/about/team/', $b['warnings'][0]['message'], 'the warning names the path the link will use');
+$r = $t_dst->resolve(\aw2\sync\Planner::link_fallbacks($m['page']['content'], 'page', $m, $ans));
+assert_true($r->ok(), 'content with the fallback resolves on the target');
+assert_contains('href="https://www.example.com/about/team/"', $r->content, 'the link keeps its path on the target domain');
+
+list($m, $ans, $b) = $plan_for($link('https://dev.example.com/about/team/'), array('posts' => array($L(201) => array('status' => 'exists'))));
+assert_true($b['warnings'] === array() && \aw2\sync\Planner::link_fallbacks($m['page']['content'], 'page', $m, $ans) === $m['page']['content'], 'a link to an existing page keeps its token and has no warning');
+
+list($m, $ans, $b) = $plan_for($by_id);
+assert_true($codes($b['blockers']) === array('linked_post_required'), 'reference by ID to a missing page blocks the plan');
+assert_contains('"Team"', $b['blockers'][0]['message'], 'the blocker names the page');
+assert_true(\aw2\sync\Planner::link_fallbacks($m['page']['content'], 'page', $m, $ans) === $m['page']['content'], 'an ID reference is never rewritten to a path');
+
+list($m, $ans, $b) = $plan_for($link('https://dev.example.com/odd/?page_id=202'));
+assert_true($codes($b['blockers']) === array('linked_post_no_path'), 'a missing page without a usable path blocks the plan');
+
+list($m, $ans, $b) = $plan_for($link('https://dev.example.com/landing/'));
+assert_true($b['blockers'] === array() && $b['warnings'] === array(), 'a new page linking to itself needs no warning');
+$r = $t_dst->resolve(\aw2\sync\Planner::link_fallbacks($m['page']['content'], 'page', $m, $ans));
+assert_true($r->ok() && strpos($r->content, 'https://www.example.com/landing/') !== false, 'a new page linking to itself resolves on its first sync');
+
+list($m, $ans, $b) = $plan_for('<!-- wp:block {"ref":700} /-->');
+assert_true($codes($b['warnings']) === array('linked_post_missing'), 'a link inside a reusable block is covered');
+$r = $t_dst->resolve(\aw2\sync\Planner::link_fallbacks($m['blocks'][0]['content'], $L(700), $m, $ans));
+assert_true($r->ok() && strpos($r->content, 'https://www.example.com/about/team/') !== false, 'the reusable block content resolves');
+list($m, $ans, $b) = $plan_for('<!-- wp:block {"ref":700} /-->', array('blocks' => array($L(700) => array('status' => 'exists_unchanged'))));
+assert_true($b['warnings'] === array(), 'an unchanged reusable block that is not written raises nothing');
 
 // ---- Summary ----------------------------------------------------------------
 echo "\n";

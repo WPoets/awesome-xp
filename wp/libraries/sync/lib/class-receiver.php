@@ -220,7 +220,7 @@ class Receiver {
 			$id  = $this->site->post_id_by_uuid((string) $key);
 			$out['posts'][$key] = array('status' => $id !== null ? 'exists' : 'missing', 'prod_id' => $id);
 			if ($id === null) {
-				$out['warnings'][] = array('code' => 'linked_post_missing', 'message' => 'A linked post (' . ($info['slug'] ?? $key) . ') has no counterpart on the target; the link will point at the same path on the target domain.');
+				$out['warnings'][] = array('code' => 'linked_post_missing', 'message' => 'A linked post (' . ($info['slug'] ?? $key) . ') has no counterpart on the target.');
 			}
 		}
 

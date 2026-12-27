@@ -36,6 +36,13 @@ class Code_Planner {
 		$acf_active = \array_key_exists('acf_active', $answer) ? !empty($answer['acf_active']) : !empty($hs['acf_active']);
 
 		// Which block definitions this run will write (resolves page blockers below).
+		// Position of every page/template in the write order steps() uses (templates, then pages).
+		$post_order = array();
+		foreach ((array) ($manifest['content'] ?? array()) as $i => $c) {
+			if (!empty($c['manifest']['page']['uuid'])) {
+				$post_order[$c['manifest']['page']['uuid']] = array(($c['kind'] ?? '') === 'template' ? 1 : 2, (int) $i);
+			}
+		}
 		$dgb_in_run = array();
 		foreach ((array) ($manifest['items'] ?? array()) as $it) {
 			if (($it['kind'] ?? '') === 'dgb') {
@@ -174,6 +181,13 @@ class Code_Planner {
 			}
 			// Blockers: a missing/behind dgb definition that this run deploys is only a warning.
 			foreach ((array) ($built['blockers'] ?? array()) as $b) {
+				if (\in_array($b['code'], array('linked_post_required', 'linked_post_no_path'), true)) {
+					$own = array(($c['kind'] ?? '') === 'pattern' ? 0 : (($c['kind'] ?? '') === 'template' ? 1 : 2), (int) $i);
+					if (isset($post_order[$b['post_uuid'] ?? '']) && $post_order[$b['post_uuid']] < $own) {
+						$row['warnings'][] = array('code' => 'linked_post_in_run', 'message' => $b['message'] . ' It is part of this deploy and is written first; keep it ticked.');
+						continue;
+					}
+				}
 				if (\in_array($b['code'], array('dgb_block_missing', 'dgb_block_version'), true)) {
 					$resolved = false;
 					foreach ((array) ($sub_answer['dgb_blocks'] ?? array()) as $slug => $d) {
