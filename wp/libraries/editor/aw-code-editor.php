@@ -383,6 +383,12 @@ function awesome_save_postdata( $post_id ) {
 	//		return $post_id;
 	 // }
 	 if(!isset($_POST['awesome_code'])) return $post_id;
+
+	  // save_post also fires for the revision; the parent post gets its own call.
+	  if ( wp_is_post_revision( $post_id ) ) return $post_id;
+
+	  // The AJAX save (codeeditor_update) does not send post_type, so read it from the post.
+	  $post_type = get_post_type( $post_id );
 	 
 	  /* OK, its safe for us to save the data now. */
 
@@ -394,10 +400,11 @@ function awesome_save_postdata( $post_id ) {
 	
 			
 		$apphelp=&aw2_library::get_array_ref('apphelp');
-		if(in_array($_POST['post_type'], $apphelp) ){
-			update_post_meta($post_id,'app_help_editor',$_POST['app_help_editor']);	
+		if(in_array($post_type, $apphelp) ){
+			$help_editor = isset($_POST['app_help_editor']) ? $_POST['app_help_editor'] : get_post_meta($post_id,'app_help_editor',true);
+			update_post_meta($post_id,'app_help_editor',$help_editor);	
 
-			 if($_POST['app_help_editor'] == 'code-editor'){
+			 if($help_editor == 'code-editor'){
 				  $my_post = array(
 					  'ID'           => $post_id,
 					  'post_content' => $_POST['awesome_code']
@@ -418,7 +425,7 @@ function awesome_save_postdata( $post_id ) {
 		}
 		update_post_meta( $post_id, '_edit_last', get_current_user_id() );
 		
-	 aw2_library::get_module(["post_type"=>$_POST['post_type']],$_POST['post_name']);
+	 aw2_library::get_module(["post_type"=>$post_type],get_post_field('post_name',$post_id));
 	
 	  // re-hook this function
 	 add_action('save_post', 'awesome_save_postdata');
