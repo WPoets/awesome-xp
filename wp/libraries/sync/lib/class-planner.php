@@ -27,6 +27,9 @@ class Planner {
 			$warnings[] = array('code' => $w['code'], 'message' => $w['message']);
 		}
 		foreach ((array) ($plan['warnings'] ?? array()) as $w) {
+			if (($w['code'] ?? '') === 'linked_post_missing') {
+				continue; // reported below, where it is known how the post is referenced
+			}
 			$warnings[] = array('code' => $w['code'], 'message' => $w['message']);
 		}
 
@@ -103,12 +106,14 @@ class Planner {
 		// Reusable blocks (manifest order is leaves first)
 		$affected = array();
 		$blocks_count = 0;
+		$written = array();
 		foreach ((array) ($manifest['blocks'] ?? array()) as $b) {
 			$pb = (array) ($plan['blocks'][$b['uuid']] ?? array('status' => 'missing'));
 			if (($pb['status'] ?? 'missing') === 'exists_unchanged') {
 				continue;
 			}
 			$blocks_count++;
+			$written[] = (string) $b['uuid'];
 			foreach ((array) ($pb['affected'] ?? array()) as $a) {
 				$affected[$a['id']] = $a;
 			}
@@ -120,6 +125,26 @@ class Planner {
 		$nothing = $has_page ? ($page_unchanged && empty($steps)) : empty($steps);
 		if (!$nothing && $has_page) {
 			$steps[] = array('step_id' => $uuid_gen(), 'type' => 'page', 'object_uuid' => (string) ($page['uuid'] ?? ''), 'payload' => array('action' => $exists ? 'update' : 'create'));
+			$written[] = 'page';
+		}
+
+		// Linked posts the target lacks, as far as something written in this run refers to them.
+		foreach (self::missing_posts($manifest, $plan) as $uuid => $p) {
+			$uses = \array_intersect_key((array) ($p['used_in'] ?? array()), \array_flip($written));
+			if (empty($uses)) {
+				continue;
+			}
+			$name = '"' . (($p['title'] ?? '') !== '' ? $p['title'] : ($p['slug'] ?? $uuid)) . '"';
+			$is_self = $has_page && $uuid === ($page['uuid'] ?? null);
+			if (\in_array('id', $uses, true)) {
+				$blockers[] = array('code' => 'linked_post_required', 'post_uuid' => (string) $uuid, 'message' => $is_self
+					? "This page refers to itself by ID ({$name}) and is not on the target yet. Remove that reference, sync, then add it back and sync again."
+					: "{$name} is referenced by ID but is not on the target. Sync it first, or remove the reference.");
+			} elseif (!isset($p['path'])) {
+				$blockers[] = array('code' => 'linked_post_no_path', 'post_uuid' => (string) $uuid, 'message' => "{$name} is linked but is not on the target, and its URL here has no path that would work there. " . ($is_self ? 'Remove the link, sync, then add it back and sync again.' : 'Sync it first, or remove the link.'));
+			} elseif (!$is_self) {
+				$warnings[] = array('code' => 'linked_post_missing', 'message' => "{$name} is linked but is not on the target; the link will point at /{$p['path']} there and may not work until that page is synced.");
+			}
 		}
 
 		$mode = $push && $pull ? 'mixed' : ($pull ? 'pull' : 'push');
@@ -145,6 +170,40 @@ class Planner {
 				'prod_permalink' => $pp['permalink'] ?? null,
 			),
 		);
+	}
+
+	/**
+	 * Linked posts (and the page itself, before its first sync) that have no
+	 * counterpart on the target.
+	 *
+	 * @return array uuid => manifest record {title, slug, path, used_in}
+	 */
+	public static function missing_posts(array $manifest, array $plan): array {
+		$out = array();
+		foreach ((array) ($manifest['posts'] ?? array()) as $uuid => $p) {
+			if (($plan['posts'][$uuid]['status'] ?? '') === 'missing') {
+				$out[$uuid] = (array) $p;
+			}
+		}
+		if (!empty($manifest['self']) && ($plan['page']['status'] ?? 'missing') !== 'exists') {
+			$out[$manifest['self']['uuid']] = $manifest['self'];
+		}
+		return $out;
+	}
+
+	/**
+	 * Point links to posts the target lacks at the same path on the target.
+	 * References by id have no such fallback and keep their token.
+	 *
+	 * @param string $item 'page' or the uuid of the reusable block $content belongs to
+	 */
+	public static function link_fallbacks(string $content, string $item, array $manifest, array $plan): string {
+		foreach (self::missing_posts($manifest, $plan) as $uuid => $p) {
+			if (($p['used_in'][$item] ?? '') === 'link' && isset($p['path'])) {
+				$content = \str_replace(Transformer::T_POST . $uuid, Transformer::T_SITE . $p['path'], $content);
+			}
+		}
+		return $content;
 	}
 
 	public static function human(int $bytes): string {

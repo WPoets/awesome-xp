@@ -242,7 +242,7 @@ class Orchestrator {
 			'uuid'         => $uuid,
 			'slug'         => $block['slug'],
 			'title'        => $block['title'],
-			'content'      => $block['content'],
+			'content'      => Planner::link_fallbacks((string) $block['content'], $uuid, $run['manifest'], (array) ($run['plan']['target'] ?? array())),
 			'hash'         => $block['hash'],
 			'pattern_slug' => $block['pattern_slug'],
 			'terms'        => $run['manifest']['terms'],
@@ -256,6 +256,7 @@ class Orchestrator {
 		$m  = $run['manifest'];
 		$pp = (array) ($run['plan']['target']['page'] ?? array());
 		$res = $this->client->post('/pages', \array_merge($m['page'], array(
+			'content'            => Planner::link_fallbacks((string) $m['page']['content'], 'page', $m, (array) ($run['plan']['target'] ?? array())),
 			'run_id'             => $run['run_id'],
 			'step_id'            => $step['step_id'],
 			'expected_prod_hash' => $pp['prod_hash'] ?? null,

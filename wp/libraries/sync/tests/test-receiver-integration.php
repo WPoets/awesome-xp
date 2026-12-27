@@ -205,6 +205,21 @@ if ($page_id) {
 	assert_true($st === 422 && $d['code'] === 'awx_sync_status_not_allowed', 'trash status refused');
 }
 
+echo "\n=== 5b. Path of linked posts ===\n";
+global $wp_rewrite;
+$old_structure = $wp_rewrite->permalink_structure;
+$wp_rewrite->set_permalink_structure('/%postname%/');
+$parent = wp_insert_post(array('post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Int Parent'));
+$draft  = wp_insert_post(array('post_type' => 'page', 'post_status' => 'draft', 'post_title' => 'Int Draft Child', 'post_parent' => $parent));
+array_push($created['posts'], $parent, $draft);
+$resolver = new aw2\sync\WP_Site_Resolver(false);
+assert_true($resolver->post_path($parent) === 'int-parent/', 'published page gives its path');
+assert_true($resolver->post_path($draft) === 'int-parent/int-draft-child/', 'draft without a slug gives the path it will have once published (' . $resolver->post_path($draft) . ')');
+assert_true(get_post_status($draft) === 'draft' && get_post($draft)->post_name === '', 'the draft itself is untouched');
+$wp_rewrite->set_permalink_structure('');
+assert_true($resolver->post_path($parent) === null, 'plain permalinks have no path that works on another site');
+$wp_rewrite->set_permalink_structure($old_structure);
+
 echo "\n=== 6. Audit log ===\n";
 $log = aw2\sync\Audit_Log::recent(50);
 $results = array_unique(array_column($log, 'result'));
