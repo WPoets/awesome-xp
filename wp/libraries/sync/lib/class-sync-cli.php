@@ -381,8 +381,10 @@ class Sync_CLI_Command extends \WP_CLI_Command
      *
      * ## OPTIONS
      *
-     * <post_id>
-     * : The post to sync.
+     * <post_id>...
+     * : The post to sync. Several IDs are synced as one batch: shared media and
+     * blocks are sent once, links between the posts resolve in any order, and a
+     * post that fails does not stop the others.
      *
      * [--yes]
      * : Execute the plan instead of only printing it.
@@ -395,9 +397,14 @@ class Sync_CLI_Command extends \WP_CLI_Command
      *     $ wp awx sync push 123
      *     $ wp awx sync push 123 --yes
      *     $ wp awx sync push 123 --yes --overwrite
+     *     $ wp awx sync push 12 15 18 --yes
      */
     public function push($args, $assoc_args)
     {
+        if (count(array_unique($args)) > 1) {
+            $this->push_batch($args, $assoc_args);
+            return;
+        }
         $post_id = isset($args[0]) ? (int) $args[0] : 0;
         if ($post_id <= 0 || !get_post($post_id)) {
             \WP_CLI::error("Post {$post_id} does not exist.");
@@ -464,6 +471,77 @@ class Sync_CLI_Command extends \WP_CLI_Command
                 \WP_CLI::error('Run stopped with status ' . $r['status'] . ': ' . ($r['error'] ?? ''));
             }
         }
+    }
+
+    /** `push` with several IDs. Ends with an error status when any post was not synced. */
+    private function push_batch(array $args, array $assoc_args): void
+    {
+        foreach ($args as $id) {
+            if ((int) $id <= 0 || !get_post((int) $id)) {
+                \WP_CLI::error("Post {$id} does not exist.");
+            }
+        }
+        $this->ensure_user();
+        $run = $this->ability_runner();
+
+        $b  = $run('awesome/sync-batch-create', ['post_ids' => array_map('intval', $args)]);
+        $id = $b['batch_id'];
+        $bar = \WP_CLI\Utils\make_progress_bar('Checking', $b['progress']['total']);
+        while ($b['status'] === 'planning') {
+            $before = $b['progress']['prepared'];
+            $b = $run('awesome/sync-batch-prepare', ['batch_id' => $id]);
+            $bar->tick($b['progress']['prepared'] - $before);
+        }
+        $bar->finish();
+
+        \WP_CLI\Utils\format_items('table', array_map(function ($i) {
+            return ['id' => $i['post_id'], 'title' => $i['title'], 'action' => $i['status'] === 'ready' ? $i['action'] : $i['status'], 'status' => ($i['from_status'] ?? 'new') . ' -> ' . ($i['to_status'] ?? '?'), 'media' => $i['media_count'], 'blocks' => $i['blocks_count'], 'edited_there' => $i['needs_overwrite'] ? 'yes' : ''];
+        }, $b['items']), ['id', 'title', 'action', 'status', 'media', 'blocks', 'edited_there']);
+        foreach ($b['items'] as $i) {
+            foreach ($i['warnings'] as $w) {
+                \WP_CLI::warning("#{$i['post_id']} {$w['code']}: {$w['message']}");
+            }
+            foreach ($i['blockers'] as $w) {
+                \WP_CLI::line("BLOCKED #{$i['post_id']} {$w['code']}: {$w['message']}");
+            }
+            if ($i['error']) {
+                \WP_CLI::line("BLOCKED #{$i['post_id']} {$i['error']['code']}: {$i['error']['message']}");
+            }
+        }
+        $s = $b['summary'];
+        \WP_CLI::line(sprintf('Batch %s: %d to create, %d to update, %d will be published. %d media (%s), %d reusable block(s), %d new term(s), %d other page(s) affected.',
+            $id, $s['create'], $s['update'], $s['publishes'], $s['media_count'], \aw2\sync\Planner::human((int) $s['media_bytes']), $s['blocks_count'], count($s['terms_created']), count($s['affected_pages'])));
+        if (empty($assoc_args['yes'])) {
+            $run('awesome/sync-batch-cancel', ['batch_id' => $id]);
+            \WP_CLI::line('Dry run only. Re-run with --yes to execute.');
+            return;
+        }
+
+        $b = $run('awesome/sync-batch-confirm', ['batch_id' => $id, 'overwrite_all' => !empty($assoc_args['overwrite'])]);
+        $shown = [];
+        while (true) {
+            foreach ($b['items'] as $i) {
+                if (isset($shown[$i['post_id']]) || !in_array($i['status'], ['done', 'failed', 'skipped'], true)) {
+                    continue;
+                }
+                $shown[$i['post_id']] = true;
+                \WP_CLI::line(sprintf('%-8s #%d %s %s', $i['status'], $i['post_id'], $i['title'], $i['error'] ? $i['error']['code'] . ': ' . $i['error']['message'] : (string) $i['permalink']));
+            }
+            if ($b['status'] !== 'running') {
+                break;
+            }
+            $b = $run('awesome/sync-batch-step', ['batch_id' => $id]);
+        }
+        $c = $b['counts'];
+        $ok = ($c['done'] ?? 0) + ($c['unchanged'] ?? 0);
+        $missed = count($b['items']) - $ok;
+        if ($b['summary']['drafts_left']) {
+            \WP_CLI::warning('Empty drafts stay on the target until these are synced: ' . implode(', ', $b['summary']['drafts_left']));
+        }
+        if ($missed) {
+            \WP_CLI::error(sprintf('%d of %d posts were not synced.%s Fix the items above and run the same command again; finished posts are skipped.', $missed, count($b['items']), $b['error'] ? ' ' . $b['error'] . '.' : ''));
+        }
+        \WP_CLI::success(sprintf('%d synced, %d already up to date.', $c['done'] ?? 0, $c['unchanged'] ?? 0));
     }
 
     /**

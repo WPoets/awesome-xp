@@ -96,6 +96,18 @@ class Step_Store {
 		)));
 	}
 
+	/** Replace the state of an existing row, without counting an attempt. */
+	public static function set(string $run_id, string $step_id, string $status, ?array $response, ?string $error = null): void {
+		global $wpdb;
+		$wpdb->update(Schema::table('steps'), array(
+			'status'      => $status,
+			'response'    => $response !== null ? \wp_json_encode($response) : null,
+			'object_uuid' => $response['uuid'] ?? null,
+			'error'       => $error,
+			'updated_at'  => \current_time('mysql', true),
+		), array('run_id' => $run_id, 'step_id' => $step_id));
+	}
+
 	public static function summary(string $run_id): array {
 		$rows = self::for_run($run_id);
 		$out  = array('total' => \count($rows), 'done' => 0, 'failed' => 0, 'pending' => 0, 'skipped' => 0);

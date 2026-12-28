@@ -53,6 +53,12 @@ abstract class Sync_Operation extends Operation_Base {
 			case 'protocol_mismatch':
 			case 'registry_mismatch':
 				return 'Update the Awesome XP plugin on the older site.';
+			case 'bad_state':
+				return 'Check the current status first; it decides which action is possible.';
+			case 'batch_busy':
+				return 'Wait a moment and call again.';
+			case 'batch_too_large':
+				return 'Split the selection into several batches.';
 			case 'not_configured':
 				return 'Add AWX_SYNC_TARGET_URL and AWX_SYNC_TOKEN to wp-config.php.';
 			default:
@@ -193,6 +199,93 @@ class Sync_Status extends Sync_Operation {
 	}
 }
 
+/** Bulk sync: Awesome developers only, and every page needs edit rights. */
+abstract class Sync_Batch_Operation extends Sync_Operation {
+
+	protected function batch(callable $fn, ?string $batch_id = null) {
+		if (!\current_user_can('develop_for_awesomeui') && !\current_user_can('manage_options')) {
+			return $this->error('Only Awesome developers can sync several pages at once.', 'Run as a user with the develop_for_awesomeui capability or an administrator.', 'forbidden');
+		}
+		if ($batch_id !== null) {
+			$run = Manifest_Store::get($batch_id);
+			if ($run === null || $run['kind'] !== 'batch') {
+				return $this->error('Unknown batch.', 'Start with awesome/sync-batch-create.', 'run_not_found');
+			}
+			if ((int) $run['user_id'] !== \get_current_user_id()) {
+				foreach (\aw2\sync\Step_Store::for_run($batch_id) as $item) {
+					if (!\current_user_can('edit_post', (int) $item['response']['post_id'])) {
+						return $this->error('This batch contains pages you cannot edit.', '', 'forbidden');
+					}
+				}
+			}
+		}
+		if (!\aw2\sync\is_source()) {
+			return $this->error('This site is not a sync source.', 'Set AWX_SYNC_ROLE to source in wp-config.php.', 'not_source');
+		}
+		return $this->guard(function () use ($fn) {
+			return $fn(new \aw2\sync\Batch_Orchestrator());
+		});
+	}
+}
+
+class Sync_Batch_Create extends Sync_Batch_Operation {
+	public function execute(array $params = []) {
+		$ids = \array_map('intval', (array) ($params['post_ids'] ?? array()));
+		$denied = \array_values(\array_filter($ids, function ($id) { return $id <= 0 || !\current_user_can('edit_post', $id); }));
+		if ($denied) {
+			return $this->error('You cannot sync these posts: ' . \implode(', ', $denied) . '.', 'Pass only post_ids you may edit.', 'forbidden', array('post_ids' => $denied));
+		}
+		return $this->batch(function ($o) use ($ids, $params) {
+			return $o->create($ids, \get_current_user_id(), (string) ($params['label'] ?? ''));
+		});
+	}
+}
+
+class Sync_Batch_Prepare extends Sync_Batch_Operation {
+	public function execute(array $params = []) {
+		$id = (string) ($params['batch_id'] ?? '');
+		return $this->batch(function ($o) use ($id) { return $o->prepare($id); }, $id);
+	}
+}
+
+class Sync_Batch_Confirm extends Sync_Batch_Operation {
+	public function execute(array $params = []) {
+		$id = (string) ($params['batch_id'] ?? '');
+		$overwrite = !empty($params['overwrite_all']) ? true : (array) ($params['overwrite'] ?? array());
+		return $this->batch(function ($o) use ($id, $overwrite, $params) {
+			return $o->confirm_batch($id, $overwrite, (array) ($params['exclude'] ?? array()));
+		}, $id);
+	}
+}
+
+class Sync_Batch_Step extends Sync_Batch_Operation {
+	public function execute(array $params = []) {
+		$id = (string) ($params['batch_id'] ?? '');
+		return $this->batch(function ($o) use ($id) { return $o->step_batch($id); }, $id);
+	}
+}
+
+class Sync_Batch_Retry extends Sync_Batch_Operation {
+	public function execute(array $params = []) {
+		$id = (string) ($params['batch_id'] ?? '');
+		return $this->batch(function ($o) use ($id) { return $o->retry($id); }, $id);
+	}
+}
+
+class Sync_Batch_Cancel extends Sync_Batch_Operation {
+	public function execute(array $params = []) {
+		$id = (string) ($params['batch_id'] ?? '');
+		return $this->batch(function ($o) use ($id) { return $o->cancel_batch($id); }, $id);
+	}
+}
+
+class Sync_Batch_Status extends Sync_Batch_Operation {
+	public function execute(array $params = []) {
+		$id = (string) ($params['batch_id'] ?? '');
+		return $this->batch(function ($o) use ($id) { return $o->batch_view($id); }, $id);
+	}
+}
+
 /**
  * Definitions merged into the Abilities registry.
  */
@@ -205,6 +298,8 @@ class Sync_Abilities {
 	}
 
 	public static function abilities(): array {
+		$batch = array('batch_id' => array('type' => 'string', 'description' => 'Batch id returned by awesome/sync-batch-create'));
+		$ids = array('type' => 'array', 'items' => array('type' => 'integer'));
 		$run = array('run_id' => array('type' => 'string', 'description' => 'Run id returned by awesome/sync-analyze'));
 		return array(
 			'awesome/sync-analyze' => array(
@@ -241,6 +336,45 @@ class Sync_Abilities {
 				'label' => 'Sync Status', 'category' => 'awesome-sync', 'tier' => 'read', 'operation' => Sync_Status::class,
 				'description' => 'Status of a run, or of a post: its open run, last sync and recent runs.',
 				'input_schema' => array('type' => 'object', 'properties' => $run + array('post_id' => array('type' => 'integer'))),
+			),
+			'awesome/sync-batch-create' => array(
+				'label' => 'Sync Batch Create', 'category' => 'awesome-sync', 'tier' => 'publish', 'operation' => Sync_Batch_Create::class,
+				'description' => 'Opens a bulk sync of several posts (at most 50 by default). Then call sync-batch-prepare until the status is awaiting_confirm. Nothing is written on the target.',
+				'input_schema' => array('type' => 'object', 'required' => array('post_ids'), 'properties' => array('post_ids' => $ids + array('description' => 'Posts to sync'), 'label' => array('type' => 'string', 'description' => 'Optional name for the batch'))),
+			),
+			'awesome/sync-batch-prepare' => array(
+				'label' => 'Sync Batch Prepare', 'category' => 'awesome-sync', 'tier' => 'publish', 'operation' => Sync_Batch_Prepare::class,
+				'description' => 'Reads and plans the next post of a batch. Call while the status is planning; awaiting_confirm means the combined dry run is ready. Nothing is written on the target.',
+				'input_schema' => array('type' => 'object', 'required' => array('batch_id'), 'properties' => $batch),
+			),
+			'awesome/sync-batch-confirm' => array(
+				'label' => 'Sync Batch Confirm', 'category' => 'awesome-sync', 'tier' => 'publish', 'operation' => Sync_Batch_Confirm::class,
+				'description' => 'Confirms the combined dry run. Posts that were edited on the target (needs_overwrite) are skipped unless listed in overwrite. Blocked posts are left out.',
+				'input_schema' => array('type' => 'object', 'required' => array('batch_id'), 'properties' => $batch + array(
+					'overwrite'     => $ids + array('description' => 'post_ids whose edits on the target may be replaced'),
+					'overwrite_all' => array('type' => 'boolean', 'default' => false, 'description' => 'Replace edits on the target for every post'),
+					'exclude'       => $ids + array('description' => 'post_ids to leave out'),
+				)),
+			),
+			'awesome/sync-batch-step' => array(
+				'label' => 'Sync Batch Step', 'category' => 'awesome-sync', 'tier' => 'publish', 'operation' => Sync_Batch_Step::class,
+				'description' => 'Executes the next piece of a confirmed batch: one media file, one reusable block or one post. Call while the status is running. A post that fails does not stop the others; the end status is done, partial or failed.',
+				'input_schema' => array('type' => 'object', 'required' => array('batch_id'), 'properties' => $batch),
+			),
+			'awesome/sync-batch-retry' => array(
+				'label' => 'Sync Batch Retry', 'category' => 'awesome-sync', 'tier' => 'publish', 'operation' => Sync_Batch_Retry::class,
+				'description' => 'Reopens a partial or failed batch for the posts that were not synced. Prepare and confirm it again afterwards; finished posts are not repeated.',
+				'input_schema' => array('type' => 'object', 'required' => array('batch_id'), 'properties' => $batch),
+			),
+			'awesome/sync-batch-cancel' => array(
+				'label' => 'Sync Batch Cancel', 'category' => 'awesome-sync', 'tier' => 'publish', 'operation' => Sync_Batch_Cancel::class,
+				'description' => 'Stops a batch. Posts already written stay in place; empty placeholder drafts nothing refers to are removed from the target.',
+				'input_schema' => array('type' => 'object', 'required' => array('batch_id'), 'properties' => $batch),
+			),
+			'awesome/sync-batch-status' => array(
+				'label' => 'Sync Batch Status', 'category' => 'awesome-sync', 'tier' => 'read', 'operation' => Sync_Batch_Status::class,
+				'description' => 'Status of a batch: summary, progress, and the plan and result of every post.',
+				'input_schema' => array('type' => 'object', 'required' => array('batch_id'), 'properties' => $batch),
 			),
 		);
 	}

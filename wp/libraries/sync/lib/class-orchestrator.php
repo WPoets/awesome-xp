@@ -26,7 +26,8 @@ class Orchestrator {
 	/* Phase 0-1: guard, extract, handshake                                */
 	/* ================================================================== */
 
-	public function analyze(int $post_id, int $user_id): array {
+	/** @param array|null $hs handshake to reuse (a bulk sync does it once) */
+	public function analyze(int $post_id, int $user_id, ?array $hs = null): array {
 		if (!is_source()) {
 			throw new Sync_Exception('not_source', 'This site is not configured as a sync source (AWX_SYNC_ROLE).');
 		}
@@ -36,16 +37,8 @@ class Orchestrator {
 		$manifest['source_hosts']  = $this->site->own_hosts();
 		$manifest['source_home']   = $this->site->home_url();
 
-		$hs = $this->client->post('/handshake', array('protocol' => AWX_SYNC_PROTOCOL, 'probe_url' => Export_Routes::probe_url()));
-		$this->throw_if_error($hs, 'handshake');
+		$hs = $hs ?? $this->handshake();
 		$manifest['handshake'] = $hs;
-
-		if ((int) ($hs['protocol'] ?? 0) !== (int) AWX_SYNC_PROTOCOL) {
-			throw new Sync_Exception('protocol_mismatch', 'The target runs sync protocol ' . ($hs['protocol'] ?? '?') . ', this site runs ' . AWX_SYNC_PROTOCOL . '. Update the plugin on the older site.');
-		}
-		if (($hs['registry_hash'] ?? '') !== $manifest['registry_hash']) {
-			throw new Sync_Exception('registry_mismatch', 'The reference registry differs between the two sites; update the plugin on both so they agree on where references sit.');
-		}
 		if (!\in_array($manifest['page']['type'], (array) ($hs['post_types'] ?? array()), true)) {
 			throw new Sync_Exception('post_type_not_allowed', 'The target does not accept the post type ' . $manifest['page']['type'] . '.');
 		}
@@ -61,6 +54,18 @@ class Orchestrator {
 		);
 	}
 
+	protected function handshake(): array {
+		$hs = $this->client->post('/handshake', array('protocol' => AWX_SYNC_PROTOCOL, 'probe_url' => Export_Routes::probe_url()));
+		$this->throw_if_error($hs, 'handshake');
+		if ((int) ($hs['protocol'] ?? 0) !== (int) AWX_SYNC_PROTOCOL) {
+			throw new Sync_Exception('protocol_mismatch', 'The target runs sync protocol ' . ($hs['protocol'] ?? '?') . ', this site runs ' . AWX_SYNC_PROTOCOL . '. Update the plugin on the older site.');
+		}
+		if (($hs['registry_hash'] ?? '') !== Reference_Registry::instance()->hash()) {
+			throw new Sync_Exception('registry_mismatch', 'The reference registry differs between the two sites; update the plugin on both so they agree on where references sit.');
+		}
+		return $hs;
+	}
+
 	/* ================================================================== */
 	/* Phase 2: plan                                                       */
 	/* ================================================================== */
@@ -72,7 +77,7 @@ class Orchestrator {
 			'page'       => array('uuid' => $m['page']['uuid'], 'type' => $m['page']['type'], 'status' => $m['page']['status'], 'hash' => Planner::outgoing_hash($m['page']['hash'], (string) $m['page']['content'], $m)),
 			'media'      => \array_map(function ($x) { return array('sha256' => $x['sha256'], 'bytes' => $x['bytes']); }, $m['media']),
 			'blocks'     => \array_map(function ($b) use ($m) { return array('uuid' => $b['uuid'], 'hash' => Planner::outgoing_hash($b['hash'], (string) $b['content'], $m)); }, $m['blocks']),
-			'posts'      => $m['posts'],
+			'posts'      => $m['posts'] + (!empty($m['parent']) ? array($m['parent']['uuid'] => $m['parent']) : array()),
 			'terms'      => $m['terms'],
 			'dgb_blocks' => $m['dgb_blocks'],
 			'modules'    => $m['modules'],

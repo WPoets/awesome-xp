@@ -43,6 +43,7 @@ class Extractor {
 	 *   blocks: [ {uuid,id,slug,title,hash,pattern_slug,content} ] in dependency order (leaves first),
 	 *   posts:  [uuid => {uuid,id,type,slug,title,path,used_in}],
 	 *   self:   the same record for the page itself, or null when nothing links to it,
+	 *   parent: the same record for the parent page, or null,
 	 *   terms:  [key  => {taxonomy,slug,name,parent}],
 	 *   dgb_blocks: [slug => version|null],
 	 *   modules: [slug],
@@ -132,11 +133,13 @@ class Extractor {
 			}
 		}
 
-		$parent_uuid = null;
+		$parent_uuid = $parent = null;
 		if (!empty($info['parent'])) {
 			$parent_uuid = $this->site->post_uuid((int) $info['parent']);
 			if ($parent_uuid === null) {
 				$agg->warn('parent_without_uuid', "Parent post #{$info['parent']} has no sync UUID; the target page is created at the top level.");
+			} else {
+				$parent = $this->linked_post((int) $info['parent'], $parent_uuid);
 			}
 		}
 
@@ -163,6 +166,7 @@ class Extractor {
 			'blocks'     => $ordered,
 			'posts'      => $posts,
 			'self'       => isset($agg->refs['posts'][$post_id]) ? $this->linked_post($post_id, (string) $info['uuid']) : null,
+			'parent'     => $parent,
 			'terms'      => $agg->refs['terms'],
 			'dgb_blocks' => $dgb,
 			'modules'    => \array_keys($agg->refs['modules']),

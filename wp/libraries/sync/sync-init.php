@@ -54,6 +54,8 @@ require_once __DIR__ . '/lib/class-prod-routes.php';
 require_once __DIR__ . '/lib/class-sync-client.php';
 require_once __DIR__ . '/lib/class-export-routes.php';
 require_once __DIR__ . '/lib/class-orchestrator.php';
+require_once __DIR__ . '/lib/class-batch-planner.php';
+require_once __DIR__ . '/lib/class-batch-orchestrator.php';
 require_once __DIR__ . '/lib/class-code-item.php';
 require_once __DIR__ . '/lib/class-code-catalog.php';
 require_once __DIR__ . '/lib/class-code-planner.php';
