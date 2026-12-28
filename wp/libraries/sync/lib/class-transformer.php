@@ -14,6 +14,7 @@
  *   awx-block://<uuid>            reusable block (wp_block) id
  *   awx-term://<taxonomy>/<slug>  term id
  *   awx-site://<path>             any other own-site URL -> same path on the target
+ *   awx-user://<login>            user id, in custom fields only
  */
 namespace aw2\sync;
 
@@ -24,6 +25,7 @@ class Transformer {
 	const T_TERM  = 'awx-term://';
 	const T_BLOCK = 'awx-block://';
 	const T_SITE  = 'awx-site://';
+	const T_USER  = 'awx-user://';
 
 	const UUID_RE  = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 	const TOKEN_RE = '#awx-(media|post|block|term|site)://([^\s"\'<>\\\\)\]]*)#';
@@ -69,6 +71,122 @@ class Transformer {
 	 */
 	public function resolve(string $content, array $terms = array()): Transform_Result {
 		return $this->run($content, 'resolve', $terms);
+	}
+
+	/**
+	 * Values of one field of a post; the outcome is in ->values.
+	 *
+	 * @param array  $values local values (neutralise) or neutral ones (resolve)
+	 * @param array  $field  {t: type, x?: taxonomy, i?: ids are integers, l?: label, keep?: do not drop references to missing objects}
+	 * @param string $mode   'neutralise'|'resolve'
+	 */
+	public function field(array $values, array $field, string $mode, array $terms = array()): Transform_Result {
+		$this->mode         = $mode;
+		$this->term_catalog = $terms;
+		$this->result       = new Transform_Result();
+		$this->url_regex    = null;
+		$this->block_name   = 'the field "' . ($field['l'] ?? '?') . '"';
+		foreach ($values as $i => $v) {
+			$values[$i] = $this->field_value($v, $field);
+		}
+		$this->block_name = '';
+		$this->result->values = $values;
+		return $this->result;
+	}
+
+	private function field_value($value, array $field) {
+		if (\is_array($value)) {
+			$was_list = self::is_list($value);
+			foreach ($value as $k => $v) {
+				$value[$k] = $this->field_value($v, $field);
+				if ($value[$k] === null && $v !== null) {
+					unset($value[$k]); // refers to something that does not exist
+				}
+			}
+			return $was_list ? \array_values($value) : $value;
+		}
+		$type = $field['t'];
+		if ($type === 'media_csv') {
+			$ids = \is_scalar($value) && (string) $value !== '' ? \explode(',', (string) $value) : array();
+			$ids = \array_filter(\array_map(function ($id) { return $this->field_id(\trim($id), array('t' => 'media')); }, $ids), 'is_scalar');
+			return \implode(',', $ids);
+		}
+		if ($type === 'ref') {
+			return $value;
+		}
+		if ($type !== 'text') {
+			if ($this->mode === 'neutralise' && ($value === 0 || $value === '0')) {
+				return '';
+			}
+			if ($this->mode === 'resolve' ? (\is_string($value) && \preg_match('#^awx-(?:media|post)://' . self::UUID_RE . '$|^awx-(?:user|term)://#', $value)) : self::is_id($value)) {
+				return $this->field_id($value, $field);
+			}
+		}
+		return \is_string($value) ? $this->field_string($value) : $value;
+	}
+
+	/** One id <-> token. Null when it refers to nothing. */
+	private function field_id($value, array $field) {
+		if ($this->mode === 'resolve') {
+			if (null !== ($login = self::token_body($value, self::T_USER))) {
+				$id = $this->site->user_id(\rawurldecode($login));
+			} elseif (0 === \strpos($value, self::T_MEDIA)) {
+				$id = $this->media_id($value);
+			} elseif (0 === \strpos($value, self::T_POST)) {
+				$id = $this->post_id($value);
+			} else {
+				$id = $this->term_id($value, null);
+			}
+			return \is_int($id) && empty($field['i']) ? (string) $id : $id;
+		}
+		$id = (int) $value;
+		$token = null;
+		if ($field['t'] === 'user') {
+			$login = $this->site->user_login($id);
+			$token = $login !== null ? self::T_USER . \rawurlencode($login) : null;
+		} elseif ($field['t'] === 'term') {
+			$tax   = !empty($field['x']) ? $field['x'] : null;
+			$token = $this->site->term_info($id, $tax) !== null ? $this->term_id($value, $tax) : null;
+		} elseif ($this->site->media_uuid($id) !== null) { // post fields may point at attachments too
+			$token = !empty($field['keep']) || $this->site->media_info($id) !== null ? $this->media_id($value) : null;
+		} elseif ($field['t'] === 'post' && $this->site->post_uuid($id) !== null) {
+			$token = $this->post_id($value);
+		} elseif ($field['t'] === 'post' && ($info = $this->site->post_info($id)) !== null) {
+			$this->result->skip = "it refers to \"{$info['title']}\", and the post type {$info['type']} is not synced";
+			return $value;
+		}
+		if ($token === null && !empty($field['keep'])) {
+			return $value;
+		}
+		if ($token === null) {
+			$this->warn('field_ref_missing', "#{$id} in {$this->block_name} does not exist on this site any more; it is left out.");
+		}
+		return $token;
+	}
+
+	/** Text, HTML, or JSON kept in a string (page builders store URLs with escaped slashes there). */
+	private function field_string(string $s): string {
+		if ($s !== '' && ($s[0] === '{' || $s[0] === '[') && (false !== \strpos($s, '//') || false !== \strpos($s, '\\/\\/'))) {
+			$data = \json_decode($s);
+			foreach (array(0, JSON_UNESCAPED_SLASHES, JSON_UNESCAPED_UNICODE, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) as $flags) {
+				if ($data !== null && \json_encode($data, $flags) === $s) {
+					$walk = function ($v) use (&$walk) {
+						if (\is_array($v)) {
+							return \array_map($walk, $v);
+						}
+						if (\is_object($v)) {
+							foreach (\get_object_vars($v) as $k => $x) {
+								$v->$k = $walk($x);
+							}
+							return $v;
+						}
+						return \is_string($v) ? $this->transform_html($v, array()) : $v;
+					};
+					return (string) \json_encode($walk($data), $flags);
+				}
+			}
+		}
+		return $this->transform_html($s, array());
 	}
 
 	/** Tokens still present in a string (the saved content must have none). */

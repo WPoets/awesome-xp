@@ -35,6 +35,7 @@ require_once __DIR__ . '/lib/class-block-serializer.php';
 require_once __DIR__ . '/lib/class-reference-registry.php';
 require_once __DIR__ . '/lib/class-transform-result.php';
 require_once __DIR__ . '/lib/class-transformer.php';
+require_once __DIR__ . '/lib/class-field-store.php';
 require_once __DIR__ . '/lib/class-extractor.php';
 require_once __DIR__ . '/lib/class-wp-site-resolver.php';
 require_once __DIR__ . '/lib/class-signer.php';

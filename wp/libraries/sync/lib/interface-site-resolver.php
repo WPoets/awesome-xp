@@ -64,6 +64,15 @@ interface Site_Resolver {
 	 */
 	public function post_info(int $post_id): ?array;
 
+	/** Title, slug, terms, custom fields and so on with local values; see Field_Store::read(). */
+	public function post_fields(int $post_id): array;
+
+	/* ---- Users ---- */
+
+	public function user_login(int $user_id): ?string;
+
+	public function user_id(string $login): ?int;
+
 	/* ---- Reusable blocks (wp_block) ---- */
 
 	public function block_uuid(int $block_id): ?string;

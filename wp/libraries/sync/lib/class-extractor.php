@@ -36,9 +36,10 @@ class Extractor {
 	}
 
 	/**
+	 * @param bool $with_fields also read title, slug, custom fields and so on (see Field_Store)
 	 * @return array {
 	 *   protocol:int,
-	 *   page: {uuid,id,type,slug,title,status,date,parent_uuid,author_login,template,content,hash,featured_media,terms[]},
+	 *   page: {uuid,id,type,slug,title,status,date,parent_uuid,author_login,template,content,hash,featured_media,terms[],fields?},
 	 *   media:  [uuid => {uuid,id,sha256,mime,bytes,alt,title,file}],
 	 *   blocks: [ {uuid,id,slug,title,hash,pattern_slug,content} ] in dependency order (leaves first),
 	 *   posts:  [uuid => {uuid,id,type,slug,title,path,used_in}],
@@ -52,7 +53,7 @@ class Extractor {
 	 * }
 	 * @throws Sync_Exception
 	 */
-	public function analyze(int $post_id): array {
+	public function analyze(int $post_id, bool $with_fields = false): array {
 		$info = $this->site->post_info($post_id);
 		if ($info === null) {
 			throw new Sync_Exception('post_not_found', "Post #{$post_id} does not exist.");
@@ -101,6 +102,8 @@ class Extractor {
 				$agg->refs['terms'][$key] = $t;
 			}
 		}
+
+		$fields = $with_fields ? $this->fields($post_id, $agg) : array();
 
 		// Media manifest.
 		$media = array();
@@ -160,8 +163,7 @@ class Extractor {
 				'hash'           => \hash('sha256', $content),
 				'featured_media' => $featured,
 				'terms'          => $assigned,
-				'meta'           => array(),
-			),
+			) + ($with_fields ? array('fields' => $fields) : array()),
 			'media'      => $media,
 			'blocks'     => $ordered,
 			'posts'      => $posts,
@@ -230,10 +232,43 @@ class Extractor {
 		);
 	}
 
+	/** The post's fields in neutral form; see Field_Store for the shape. */
+	private function fields(int $post_id, Transform_Result $agg): array {
+		$out = array();
+		foreach ($this->site->post_fields($post_id) as $key => $f) {
+			$key = (string) $key;
+			if (($key === '@date' || $key === '@slug') && $f['v'][0] === '') {
+				continue; // a draft that has none yet says nothing about the target's
+			}
+			$name = '"' . $f['l'] . '"' . ($f['l'] !== $key && $key[0] !== '@' ? " ({$key})" : '');
+			$r = $this->transformer->field($f['v'], $f, 'neutralise');
+			$why = $f['skip'] ?? $r->skip;
+			if ($why !== null) {
+				$agg->warn('field_not_sent', "The field {$name} is not synced: {$why}. The target keeps its own value.");
+				continue;
+			}
+			if (!empty($f['unsure'])) {
+				$agg->warn('field_id_unverified', "The field {$name} holds a number that may be the ID of a post or file on this site; it is copied unchanged.");
+			}
+			if ($key !== '@parent') { // a missing parent is no reason to stop
+				$agg->merge($r);
+				$this->note_post_use($r, 'page');
+			}
+			$ints = false;
+			\array_walk_recursive($f['v'], function ($v) use (&$ints) { $ints = $ints || \is_int($v); });
+			$out[$key] = array('v' => $r->values, 't' => $f['t'], 'l' => $f['l'], 'h' => Field_Store::hash($r->values))
+				+ (!empty($f['x']) ? array('x' => $f['x']) : array())
+				+ ($ints ? array('i' => true) : array());
+		}
+		return $out;
+	}
+
 	/** Remember which item references each post, and whether by id or only by URL. */
 	private function note_post_use(Transform_Result $r, string $item): void {
 		foreach (\array_keys($r->refs['posts']) as $id) {
-			$this->post_use[$id][$item] = isset($r->refs['post_ids'][$id]) ? 'id' : 'link';
+			if (($this->post_use[$id][$item] ?? '') !== 'id') {
+				$this->post_use[$id][$item] = isset($r->refs['post_ids'][$id]) ? 'id' : 'link';
+			}
 		}
 	}
 

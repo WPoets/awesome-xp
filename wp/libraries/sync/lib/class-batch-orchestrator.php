@@ -113,6 +113,7 @@ class Batch_Orchestrator extends Orchestrator {
 				'uuid'        => (string) $m['page']['uuid'],
 				'slug'        => (string) $m['page']['slug'],
 				'parent_uuid' => $m['page']['parent_uuid'],
+				'date'        => $m['page']['date'],
 				'new'         => ($plan['target']['page']['status'] ?? 'missing') !== 'exists',
 				'summary'     => $s,
 				'warnings'    => $plan['warnings'],
@@ -176,12 +177,15 @@ class Batch_Orchestrator extends Orchestrator {
 	/**
 	 * @param bool|int[] $overwrite true, or the posts whose edits on the target may be replaced
 	 * @param int[]      $exclude   posts to leave out
+	 * @param bool|int[] $fields    true, or the posts whose differing fields may be replaced
 	 */
-	public function confirm_batch(string $batch_id, $overwrite = array(), array $exclude = array()): array {
-		return $this->locked($batch_id, function () use ($batch_id, $overwrite, $exclude) {
+	public function confirm_batch(string $batch_id, $overwrite = array(), array $exclude = array(), $fields = array()): array {
+		return $this->locked($batch_id, function () use ($batch_id, $overwrite, $exclude, $fields) {
 			$batch   = $this->load_batch($batch_id, array('awaiting_confirm'));
 			$exclude = \array_map('intval', $exclude);
-			$allowed = \is_array($overwrite) ? \array_map('intval', $overwrite) : array();
+			$allowed = function ($list, int $post_id) {
+				return $list === true || (\is_array($list) && \in_array($post_id, \array_map('intval', $list), true));
+			};
 			// Leaving a page out can take away what another one needs.
 			$plan  = $this->finish_planning($batch, Step_Store::for_run($batch_id), $exclude);
 			$queue = array();
@@ -192,8 +196,10 @@ class Batch_Orchestrator extends Orchestrator {
 					$this->skip_item($batch_id, $it, 'excluded', 'Left out of this batch.');
 				} elseif ($it['status'] !== 'ready') {
 					continue;
-				} elseif (!empty($r['summary']['edited_on_prod']) && $overwrite !== true && !\in_array($post_id, $allowed, true)) {
+				} elseif (!empty($r['summary']['edited_on_prod']) && !$allowed($overwrite, $post_id)) {
 					$this->skip_item($batch_id, $it, 'overwrite_required', 'The target page was edited since the last sync, and overwriting it was not allowed.');
+				} elseif (!empty($r['summary']['fields']) && !$allowed($fields, $post_id)) {
+					$this->skip_item($batch_id, $it, 'fields_unconfirmed', 'Fields differ on the target, and replacing them was not confirmed: ' . \implode(', ', \array_column($r['summary']['fields'], 'label')) . '.');
 				} else {
 					$r['overwrite'] = !empty($r['summary']['edited_on_prod']);
 					$this->save_item($batch_id, $it, 'queued', $r, null);
@@ -257,7 +263,7 @@ class Batch_Orchestrator extends Orchestrator {
 		foreach ($chunk as $id) {
 			if (\in_array($items[$id]['status'], array('queued', 'running'), true)) {
 				$r = $items[$id]['response'];
-				$pages[] = array('uuid' => $r['uuid'], 'type' => $r['type'], 'slug' => $r['slug'], 'title' => $r['title'], 'parent_uuid' => $r['parent_uuid']);
+				$pages[] = array('uuid' => $r['uuid'], 'type' => $r['type'], 'slug' => $r['slug'], 'title' => $r['title'], 'parent_uuid' => $r['parent_uuid'], 'date' => $r['date'] ?? null);
 			}
 		}
 		if ($pages) {
@@ -312,6 +318,7 @@ class Batch_Orchestrator extends Orchestrator {
 			$r['permalink'] = $last['permalink'] ?? null;
 			$r['target_id'] = $last['target_id'] ?? null;
 			$r['created'] = !empty($view['step']['result']['created']);
+			$r['fields_note'] = Planner::fields_note((array) ($view['step']['result']['fields'] ?? array()));
 			$r['result_warnings'] = (array) ($view['step']['result']['warnings'] ?? array());
 			$this->save_item($batch_id, $item, 'done', $r, null);
 		} elseif ($view['status'] === 'failed') {
@@ -357,6 +364,7 @@ class Batch_Orchestrator extends Orchestrator {
 		}
 		$plan['blockers']  = array();
 		$plan['overwrite'] = !empty($r['overwrite']);
+		$plan['fields_confirmed'] = true; // confirm_batch() left out the others
 		Manifest_Store::update($run['run_id'], array('plan' => $plan, 'status' => 'running'));
 	}
 
@@ -444,7 +452,7 @@ class Batch_Orchestrator extends Orchestrator {
 				'title'   => (string) $r['title'],
 				'action'  => $it['status'] === 'done' ? (!empty($r['created']) ? 'created' : 'updated') : ($actions[$it['status']] ?? 'not_synced'),
 				'post_id' => (int) ($r['target_id'] ?? 0),
-				'note'    => (string) ($it['error'] ?: ($r['plan_blockers'][0]['message'] ?? '')),
+				'note'    => (string) ($it['error'] ?: ($r['fields_note'] ?? ($r['plan_blockers'][0]['message'] ?? ''))),
 			);
 		}
 		$outcome = array('status' => !$bad ? 'success' : ($done ? 'partial' : 'failed'), 'error' => $error);
@@ -559,7 +567,7 @@ class Batch_Orchestrator extends Orchestrator {
 			$post_of[$it['response']['uuid'] ?? ''] = (int) $it['response']['post_id'];
 		}
 		$items = $media = $blocks = $terms = $affected = array();
-		$sum = array('create' => 0, 'update' => 0, 'publishes' => 0, 'unpublishes' => 0, 'needs_overwrite' => 0);
+		$sum = array('create' => 0, 'update' => 0, 'publishes' => 0, 'unpublishes' => 0, 'needs_overwrite' => 0, 'needs_fields' => 0);
 		foreach ($rows as $it) {
 			$r = (array) $it['response'];
 			$s = (array) ($r['summary'] ?? array());
@@ -569,6 +577,7 @@ class Batch_Orchestrator extends Orchestrator {
 				$sum['publishes']       += !empty($s['publishes']) ? 1 : 0;
 				$sum['unpublishes']     += !empty($s['unpublishes']) ? 1 : 0;
 				$sum['needs_overwrite'] += !empty($s['edited_on_prod']) ? 1 : 0;
+				$sum['needs_fields']    += !empty($s['fields']) ? 1 : 0;
 				$media  += $r['media'];
 				$blocks += $r['blocks'];
 				$terms  += \array_flip($r['terms']);
@@ -588,6 +597,8 @@ class Batch_Orchestrator extends Orchestrator {
 				'from_status'     => $s['from_status'] ?? null,
 				'to_status'       => $s['to_status'] ?? null,
 				'needs_overwrite' => !empty($s['edited_on_prod']),
+				'fields'          => (array) ($s['fields'] ?? array()),
+				'fields_kept'     => (array) ($s['fields_kept'] ?? array()),
 				'needs'           => \array_values(\array_intersect_key($post_of, \array_flip($r['needs'] ?? array()))),
 				'media_count'     => \count($r['media'] ?? array()),
 				'blocks_count'    => \count($r['blocks'] ?? array()),

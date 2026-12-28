@@ -288,6 +288,22 @@ class WP_Site_Resolver implements Site_Resolver {
 		);
 	}
 
+	public function post_fields(int $post_id): array {
+		return Field_Store::read($post_id);
+	}
+
+	/* ---- Users ---- */
+
+	public function user_login(int $user_id): ?string {
+		$u = \get_userdata($user_id);
+		return $u ? $u->user_login : null;
+	}
+
+	public function user_id(string $login): ?int {
+		$u = \get_user_by('login', $login);
+		return $u ? (int) $u->ID : null;
+	}
+
 	/* ---- Reusable blocks ---- */
 
 	public function block_uuid(int $block_id): ?string {
