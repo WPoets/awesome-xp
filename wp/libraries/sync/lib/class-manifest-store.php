@@ -75,6 +75,12 @@ class Manifest_Store {
 		return \array_map(array(__CLASS__, 'decode'), $rows);
 	}
 
+	/** Most recent bulk syncs, without their manifests. */
+	public static function recent_batches(int $limit = 20): array {
+		global $wpdb;
+		return $wpdb->get_results($wpdb->prepare('SELECT run_id, label, status, user_id, created_at FROM ' . Schema::table('runs') . " WHERE kind = 'batch' ORDER BY id DESC LIMIT %d", $limit), ARRAY_A) ?: array();
+	}
+
 	/** The open code-deploy run of a user, or null. */
 	public static function open_code_run(int $user_id): ?array {
 		global $wpdb;
