@@ -69,9 +69,9 @@ class Orchestrator {
 		$run = $this->load($run_id, array('planning', 'awaiting_confirm', 'failed', 'running'));
 		$m   = $run['manifest'];
 		$req = array(
-			'page'       => array('uuid' => $m['page']['uuid'], 'type' => $m['page']['type'], 'status' => $m['page']['status'], 'hash' => $m['page']['hash']),
+			'page'       => array('uuid' => $m['page']['uuid'], 'type' => $m['page']['type'], 'status' => $m['page']['status'], 'hash' => Planner::outgoing_hash($m['page']['hash'], (string) $m['page']['content'], $m)),
 			'media'      => \array_map(function ($x) { return array('sha256' => $x['sha256'], 'bytes' => $x['bytes']); }, $m['media']),
-			'blocks'     => \array_map(function ($b) { return array('uuid' => $b['uuid'], 'hash' => $b['hash']); }, $m['blocks']),
+			'blocks'     => \array_map(function ($b) use ($m) { return array('uuid' => $b['uuid'], 'hash' => Planner::outgoing_hash($b['hash'], (string) $b['content'], $m)); }, $m['blocks']),
 			'posts'      => $m['posts'],
 			'terms'      => $m['terms'],
 			'dgb_blocks' => $m['dgb_blocks'],
@@ -242,8 +242,8 @@ class Orchestrator {
 			'uuid'         => $uuid,
 			'slug'         => $block['slug'],
 			'title'        => $block['title'],
-			'content'      => Planner::link_fallbacks((string) $block['content'], $uuid, $run['manifest'], (array) ($run['plan']['target'] ?? array())),
-			'hash'         => $block['hash'],
+			'content'      => Planner::outgoing_content((string) $block['content'], $uuid, $run['manifest'], (array) ($run['plan']['target'] ?? array())),
+			'hash'         => Planner::outgoing_hash($block['hash'], (string) $block['content'], $run['manifest']),
 			'pattern_slug' => $block['pattern_slug'],
 			'terms'        => $run['manifest']['terms'],
 			'source_hosts' => $run['manifest']['source_hosts'],
@@ -256,7 +256,8 @@ class Orchestrator {
 		$m  = $run['manifest'];
 		$pp = (array) ($run['plan']['target']['page'] ?? array());
 		$res = $this->client->post('/pages', \array_merge($m['page'], array(
-			'content'            => Planner::link_fallbacks((string) $m['page']['content'], 'page', $m, (array) ($run['plan']['target'] ?? array())),
+			'content'            => Planner::outgoing_content((string) $m['page']['content'], 'page', $m, (array) ($run['plan']['target'] ?? array())),
+			'hash'               => Planner::outgoing_hash($m['page']['hash'], (string) $m['page']['content'], $m),
 			'run_id'             => $run['run_id'],
 			'step_id'            => $step['step_id'],
 			'expected_prod_hash' => $pp['prod_hash'] ?? null,

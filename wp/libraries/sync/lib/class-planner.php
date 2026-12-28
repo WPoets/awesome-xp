@@ -128,6 +128,19 @@ class Planner {
 			$written[] = 'page';
 		}
 
+		// Link ?query/#fragment parts an older target cannot read.
+		$sent = array('handshake' => $handshake) + $manifest;
+		$contents = array('page' => (string) ($page['content'] ?? ''));
+		foreach ((array) ($manifest['blocks'] ?? array()) as $b) {
+			$contents[(string) $b['uuid']] = (string) ($b['content'] ?? '');
+		}
+		foreach ($written as $item) {
+			if (!self::supports_suffix($sent) && \preg_match(self::suffix_re(), self::link_fallbacks($contents[$item], $item, $manifest, $plan))) {
+				$warnings[] = array('code' => 'link_suffix_dropped', 'message' => 'Some links to pages end in #section or ?query. The plugin on the target is too old to keep that part; update it first, or the links will open the plain page.');
+				break;
+			}
+		}
+
 		// Linked posts the target lacks, as far as something written in this run refers to them.
 		foreach (self::missing_posts($manifest, $plan) as $uuid => $p) {
 			$uses = \array_intersect_key((array) ($p['used_in'] ?? array()), \array_flip($written));
@@ -197,13 +210,39 @@ class Planner {
 	 *
 	 * @param string $item 'page' or the uuid of the reusable block $content belongs to
 	 */
-	public static function link_fallbacks(string $content, string $item, array $manifest, array $plan): string {
+	private static function link_fallbacks(string $content, string $item, array $manifest, array $plan): string {
 		foreach (self::missing_posts($manifest, $plan) as $uuid => $p) {
 			if (($p['used_in'][$item] ?? '') === 'link' && isset($p['path'])) {
 				$content = \str_replace(Transformer::T_POST . $uuid, Transformer::T_SITE . $p['path'], $content);
 			}
 		}
 		return $content;
+	}
+
+	/**
+	 * Content as it is sent to the target: with path links for missing pages,
+	 * and without link ?query/#fragment parts when the target cannot read them.
+	 */
+	public static function outgoing_content(string $content, string $item, array $manifest, array $plan): string {
+		$content = self::link_fallbacks($content, $item, $manifest, $plan);
+		return self::supports_suffix($manifest) ? $content : (string) \preg_replace(self::suffix_re(), '$1', $content);
+	}
+
+	/**
+	 * Source hash as the target knows it. Versions before link suffixes dropped
+	 * them silently, so content that has any gets a different hash: pages synced
+	 * back then show up as changed and are repaired by the next sync.
+	 */
+	public static function outgoing_hash(string $hash, string $content, array $manifest): string {
+		return self::supports_suffix($manifest) && \preg_match(self::suffix_re(), $content) ? \hash('sha256', $hash . '|' . Transformer::FEATURE_LINK_SUFFIX) : $hash;
+	}
+
+	private static function supports_suffix(array $manifest): bool {
+		return \in_array(Transformer::FEATURE_LINK_SUFFIX, (array) ($manifest['handshake']['features'] ?? array()), true);
+	}
+
+	private static function suffix_re(): string {
+		return '#(' . Transformer::T_POST . Transformer::UUID_RE . ')[?\#][^\s"\'<>\\\\)\]]*#';
 	}
 
 	public static function human(int $bytes): string {

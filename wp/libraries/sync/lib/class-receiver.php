@@ -120,6 +120,7 @@ class Receiver {
 			'sync_version'    => AWX_SYNC_VERSION,
 			'protocol'        => AWX_SYNC_PROTOCOL,
 			'registry_hash'   => Reference_Registry::instance()->hash(),
+			'features'        => array(Transformer::FEATURE_LINK_SUFFIX),
 			'post_types'      => self::allowed_post_types(),
 			'server_time'     => \time(),
 			'home_url'        => \untrailingslashit(\home_url()),
