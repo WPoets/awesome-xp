@@ -431,32 +431,70 @@ $codes = function ($list) { return array_column($list, 'code'); };
 list($m, $ans, $b) = $plan_for($link('https://dev.example.com/about/team/'));
 assert_true($codes($b['blockers']) === array() && $codes($b['warnings']) === array('linked_post_missing'), 'URL link to a missing page is a warning, not a blocker');
 assert_contains('/about/team/', $b['warnings'][0]['message'], 'the warning names the path the link will use');
-$r = $t_dst->resolve(\aw2\sync\Planner::link_fallbacks($m['page']['content'], 'page', $m, $ans));
+$r = $t_dst->resolve(\aw2\sync\Planner::outgoing_content($m['page']['content'], 'page', $m, $ans));
 assert_true($r->ok(), 'content with the fallback resolves on the target');
 assert_contains('href="https://www.example.com/about/team/"', $r->content, 'the link keeps its path on the target domain');
 
 list($m, $ans, $b) = $plan_for($link('https://dev.example.com/about/team/'), array('posts' => array($L(201) => array('status' => 'exists'))));
-assert_true($b['warnings'] === array() && \aw2\sync\Planner::link_fallbacks($m['page']['content'], 'page', $m, $ans) === $m['page']['content'], 'a link to an existing page keeps its token and has no warning');
+assert_true($b['warnings'] === array() && \aw2\sync\Planner::outgoing_content($m['page']['content'], 'page', $m, $ans) === $m['page']['content'], 'a link to an existing page keeps its token and has no warning');
 
 list($m, $ans, $b) = $plan_for($by_id);
 assert_true($codes($b['blockers']) === array('linked_post_required'), 'reference by ID to a missing page blocks the plan');
 assert_contains('"Team"', $b['blockers'][0]['message'], 'the blocker names the page');
-assert_true(\aw2\sync\Planner::link_fallbacks($m['page']['content'], 'page', $m, $ans) === $m['page']['content'], 'an ID reference is never rewritten to a path');
+assert_true(\aw2\sync\Planner::outgoing_content($m['page']['content'], 'page', $m, $ans) === $m['page']['content'], 'an ID reference is never rewritten to a path');
 
 list($m, $ans, $b) = $plan_for($link('https://dev.example.com/odd/?page_id=202'));
 assert_true($codes($b['blockers']) === array('linked_post_no_path'), 'a missing page without a usable path blocks the plan');
 
 list($m, $ans, $b) = $plan_for($link('https://dev.example.com/landing/'));
 assert_true($b['blockers'] === array() && $b['warnings'] === array(), 'a new page linking to itself needs no warning');
-$r = $t_dst->resolve(\aw2\sync\Planner::link_fallbacks($m['page']['content'], 'page', $m, $ans));
+$r = $t_dst->resolve(\aw2\sync\Planner::outgoing_content($m['page']['content'], 'page', $m, $ans));
 assert_true($r->ok() && strpos($r->content, 'https://www.example.com/landing/') !== false, 'a new page linking to itself resolves on its first sync');
 
 list($m, $ans, $b) = $plan_for('<!-- wp:block {"ref":700} /-->');
 assert_true($codes($b['warnings']) === array('linked_post_missing'), 'a link inside a reusable block is covered');
-$r = $t_dst->resolve(\aw2\sync\Planner::link_fallbacks($m['blocks'][0]['content'], $L(700), $m, $ans));
+$r = $t_dst->resolve(\aw2\sync\Planner::outgoing_content($m['blocks'][0]['content'], $L(700), $m, $ans));
 assert_true($r->ok() && strpos($r->content, 'https://www.example.com/about/team/') !== false, 'the reusable block content resolves');
 list($m, $ans, $b) = $plan_for('<!-- wp:block {"ref":700} /-->', array('blocks' => array($L(700) => array('status' => 'exists_unchanged'))));
 assert_true($b['warnings'] === array(), 'an unchanged reusable block that is not written raises nothing');
+
+// ---- ?query and #fragment of links to posts ----------------------------------
+echo "\n=== Link suffixes ===\n";
+$dst->posts = array(301 => array('uuid' => $L(201), 'slug' => 'team', 'title' => 'Team', 'url' => 'https://www.example.com/team/'));
+$team = 'https://dev.example.com/about/team/';
+$trip = function ($content, $target = null) use ($t_src, $t_dst) { return ($target ?: $t_dst)->resolve($t_src->neutralise($content)->content)->content; };
+foreach (array(
+	'#jobs' => '#jobs', '?ref=a' => '?ref=a', '?a=1&amp;b=2#jobs' => '?a=1&amp;b=2#jobs', '?a=1&#038;b=2#jobs' => '?a=1&#038;b=2#jobs',
+	'?return=https://dev.example.com/x/' => '?return=/x/', '' => '',
+) as $in => $out) {
+	assert_contains('href="https://www.example.com/team/' . $out . '"', $trip($link($team . $in)), "suffix '{$in}' survives");
+}
+assert_contains('"url":"https://www.example.com/team/#jobs"', $trip('<!-- wp:navigation-link {"id":201,"url":"' . $team . '#jobs"} /-->'), 'suffix survives in a block that also has the ID');
+assert_contains('"id":301', $trip('<!-- wp:navigation-link {"id":201,"url":"' . $team . '#jobs"} /-->'), 'the ID next to it still resolves to a number');
+$src->posts[202]['url'] = 'https://dev.example.com/?page_id=202';
+$dst->posts[302] = array('uuid' => $L(202), 'url' => 'https://www.example.com/?page_id=302');
+$src->posts = array(202 => $src->posts[202]) + $src->posts;
+assert_contains('href="https://www.example.com/?page_id=302&x=1#a"', $trip($link('https://dev.example.com/?page_id=202&x=1#a')), 'the local ?page_id is replaced, other arguments kept');
+assert_contains('href="https://www.example.com/?page_id=302"', $trip($link('https://dev.example.com/?page_id=202')), 'a bare ?page_id leaves no suffix');
+
+$with = function ($m, $features) { $m['handshake'] = array('features' => $features); return $m; };
+$P = '\aw2\sync\Planner';
+$on = array(Transformer::FEATURE_LINK_SUFFIX);
+$there = array('posts' => array($L(201) => array('status' => 'exists')));
+list($m, $ans, $b) = $plan_for($link($team . '#jobs'), $there);
+assert_true($codes($b['warnings']) === array('link_suffix_dropped'), 'a target without the feature gets a warning');
+assert_not_contains('#jobs', $P::outgoing_content($m['page']['content'], 'page', $with($m, array()), $ans), 'and plain post tokens it can read');
+assert_contains('awx-post://' . $L(201) . '#jobs', $P::outgoing_content($m['page']['content'], 'page', $with($m, $on), $ans), 'a target with the feature gets the suffix');
+$new = \aw2\sync\Planner::build($m, $ans, array('push_allowed' => true, 'unfiltered_html' => true, 'features' => $on), function () { return 'id'; });
+assert_true($new['warnings'] === array(), 'and no warning');
+$h = $m['page']['hash'];
+assert_true($P::outgoing_hash($h, $m['page']['content'], $with($m, $on)) !== $h, 'content with suffixes gets a new hash, so damaged pages are synced again');
+assert_true($P::outgoing_hash($h, $m['page']['content'], $with($m, array())) === $h, 'but not for a target that would drop them again');
+list($m2, $ans2) = $plan_for($link($team), $there);
+assert_true($P::outgoing_hash($m2['page']['hash'], $m2['page']['content'], $with($m2, $on)) === $m2['page']['hash'], 'content without suffixes keeps its hash');
+list($m, $ans, $b) = $plan_for($link($team . '#jobs'));
+assert_contains('awx-site://about/team/#jobs', $P::outgoing_content($m['page']['content'], 'page', $with($m, array()), $ans), 'the path fallback for a missing page keeps the suffix, even for older targets');
+assert_true(!in_array('link_suffix_dropped', $codes($b['warnings']), true), 'so it needs no suffix warning');
 
 // ---- Summary ----------------------------------------------------------------
 echo "\n";

@@ -138,10 +138,11 @@ class Code_Orchestrator extends Orchestrator {
 			$sm = $c['manifest'];
 			$sm['registry_hash'] = $m['registry_hash'];
 			$sm['source_hosts']  = $m['source_hosts'];
+			$sm['handshake']     = $m['handshake'];
 			$req = array(
-				'page'       => !empty($sm['page']) ? array('uuid' => $sm['page']['uuid'], 'type' => $sm['page']['type'], 'status' => $sm['page']['status'], 'hash' => $sm['page']['hash']) : null,
+				'page'       => !empty($sm['page']) ? array('uuid' => $sm['page']['uuid'], 'type' => $sm['page']['type'], 'status' => $sm['page']['status'], 'hash' => Planner::outgoing_hash($sm['page']['hash'], (string) $sm['page']['content'], $sm)) : null,
 				'media'      => \array_map(function ($x) { return array('sha256' => $x['sha256'], 'bytes' => $x['bytes']); }, (array) $sm['media']),
-				'blocks'     => \array_map(function ($b) { return array('uuid' => $b['uuid'], 'hash' => $b['hash']); }, (array) $sm['blocks']),
+				'blocks'     => \array_map(function ($b) use ($sm) { return array('uuid' => $b['uuid'], 'hash' => Planner::outgoing_hash($b['hash'], (string) $b['content'], $sm)); }, (array) $sm['blocks']),
 				'posts'      => $sm['posts'],
 				'terms'      => $sm['terms'],
 				'dgb_blocks' => $sm['dgb_blocks'],
@@ -405,6 +406,7 @@ class Code_Orchestrator extends Orchestrator {
 		}
 		$sm = $c['manifest'];
 		$sm['source_hosts'] = $run['manifest']['source_hosts'];
+		$sm['handshake']    = $run['manifest']['handshake'];
 		$pseudo = array(
 			'run_id'   => $run['run_id'],
 			'post_id'  => $c['post_id'] ?? 0,

@@ -9,7 +9,8 @@
  * Tokens (a token never looks like an id, so Dev 5 is never mistaken for Prod 5):
  *   awx-media://<uuid>            attachment id
  *   awx-media://<uuid>/<size>     attachment URL at a size ('full', 'large', ...)
- *   awx-post://<uuid>             post id, or its permalink in a string context
+ *   awx-post://<uuid>             post id, or its permalink in a string context;
+ *                                 there it may carry the link's ?query and #fragment
  *   awx-block://<uuid>            reusable block (wp_block) id
  *   awx-term://<taxonomy>/<slug>  term id
  *   awx-site://<path>             any other own-site URL -> same path on the target
@@ -26,6 +27,9 @@ class Transformer {
 
 	const UUID_RE  = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 	const TOKEN_RE = '#awx-(media|post|block|term|site)://([^\s"\'<>\\\\)\]]*)#';
+
+	/** Handshake feature: the target understands awx-post://<uuid>?query#fragment. */
+	const FEATURE_LINK_SUFFIX = 'link_suffix';
 
 	/** @var Site_Resolver */
 	private $site;
@@ -537,7 +541,7 @@ class Transformer {
 		if (isset($value['url']) && \is_string($value['url']) && $value['url'] !== '') {
 			if ($this->mode === 'neutralise') {
 				if ($id_known !== null && isset($this->result->refs['posts'][$id_known])) {
-					$value['url'] = self::T_POST . $this->result->refs['posts'][$id_known];
+					$value['url'] = self::T_POST . $this->result->refs['posts'][$id_known] . $this->link_suffix($value['url']);
 				} else {
 					$value['url'] = $this->neutralise_string($value['url']);
 				}
@@ -696,13 +700,37 @@ class Transformer {
 			$uuid = $this->site->post_uuid($pid);
 			if ($uuid !== null) {
 				$this->result->refs['posts'][$pid] = $uuid;
-				return self::T_POST . $uuid;
+				return self::T_POST . $uuid . $this->link_suffix($path);
 			}
 		}
 		if ($path !== '/') {
 			$this->warn('unmapped_dev_url', "Link {$path} has no synced counterpart; it will point at the same path on the target.", $this->block_name);
 		}
 		return self::T_SITE . \ltrim($path, '/');
+	}
+
+	/**
+	 * The ?query and #fragment of a link to a post, exactly as written, minus
+	 * what only identifies the post on this site (?page_id=12).
+	 */
+	private function link_suffix(string $url): string {
+		$suffix = \substr($url, \strcspn($url, '?#'));
+		if ($suffix !== '' && $suffix[0] === '?') {
+			// "&#038;" is an encoded ampersand, not the start of a fragment.
+			$parts = \preg_split('/(?<!&)#/', \substr($suffix, 1), 2);
+			$query = $parts[0];
+			if (\preg_match('/(?:^|&(?:amp;|#0?38;)?)(?:p|page_id|attachment_id)=\d/', $query)) {
+				$keep = \array_filter(\preg_split('/&(?:amp;|#0?38;)?/', $query), function ($arg) {
+					return !\in_array(\explode('=', $arg)[0], array('p', 'page_id', 'attachment_id', 'post_type', 'preview', 'preview_id', 'preview_nonce'), true);
+				});
+				$query = \implode(false !== \strpos($query, '&amp;') ? '&amp;' : '&', $keep);
+			}
+			$suffix = ($query !== '' ? '?' . $query : '') . (isset($parts[1]) ? '#' . $parts[1] : '');
+		}
+		// An own URL nested in the query (?return=https://this-site/x) becomes a path: tokens cannot nest.
+		return (string) \preg_replace_callback($this->own_url_regex(), function ($m) {
+			return isset($m['path']) && $m['path'] !== '' ? $m['path'] : '/';
+		}, $suffix);
 	}
 
 	/** Replace tokens in a string with target URLs. */
@@ -726,13 +754,22 @@ class Transformer {
 					$url = $this->site->media_url($id, $size);
 					return $url !== null ? $url : $m[0];
 				case 'post':
-					$id = $this->site->post_id_by_uuid($body);
+					$cut    = \strcspn($body, '?#');
+					$uuid   = \substr($body, 0, $cut);
+					$suffix = \substr($body, $cut);
+					$id     = $this->site->post_id_by_uuid($uuid);
 					if ($id === null) {
-						$this->result->miss('post', $body, $this->block_name);
+						$this->result->miss('post', $uuid, $this->block_name);
 						return $m[0];
 					}
 					$url = $this->site->post_permalink($id);
-					return $url !== null ? $url : $m[0];
+					if ($url === null) {
+						return $m[0];
+					}
+					if ($suffix !== '' && $suffix[0] === '?' && false !== \strpos($url, '?')) {
+						$suffix = '&' . \substr($suffix, 1); // plain permalinks already have a query
+					}
+					return $url . $suffix;
 				case 'site':
 					return $body === '' ? $this->site->home_url() : $this->site->home_url() . '/' . $body;
 				case 'block':
