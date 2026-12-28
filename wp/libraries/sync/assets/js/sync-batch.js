@@ -95,6 +95,25 @@
 		);
 	}
 
+	/** What the target has now next to what it gets, for every field that differs. */
+	function Fields(props) {
+		var i = props.item;
+		var empty = function () { return el('em', null, __('(empty)', 'awesome-xp')); };
+		return el('div', { className: 'awx-fields' + (props.checked ? ' is-confirmed' : '') },
+			el('table', null,
+				el('thead', null, el('tr', null, el('th', { scope: 'col' }, __('Field', 'awesome-xp')), el('th', { scope: 'col' }, __('On the target now', 'awesome-xp')), el('th', { scope: 'col' }, __('Will become', 'awesome-xp')))),
+				el('tbody', null, i.fields.map(function (f) {
+					return el('tr', { key: f.key },
+						el('th', { scope: 'row', title: f.key }, f.label, f.edited ? el('div', { className: 'awx-field-edited' }, __('edited on the target', 'awesome-xp')) : null),
+						el('td', { className: 'is-from' }, f.from === '' ? empty() : f.from),
+						el('td', { className: 'is-to' }, f.to === '' ? empty() : f.to)
+					);
+				}))
+			),
+			props.onChange ? el('label', null, el('input', { type: 'checkbox', checked: props.checked, onChange: function (ev) { props.onChange(ev.target.checked); } }), ' ', sprintf(_n('Replace this field on the target', 'Replace these %d fields on the target', i.fields.length, 'awesome-xp'), i.fields.length)) : null
+		);
+	}
+
 	function Summary(props) {
 		// Counted from the pages that are ticked now, so it follows the user's choices.
 		var s = Object.assign({}, props.view.summary, { create: 0, update: 0, publishes: 0, unpublishes: 0, media_count: 0, media_bytes: 0 });
@@ -134,6 +153,7 @@
 		var e = useState(null), error = e[0], setError = e[1];
 		var x = useState({}), exclude = x[0], setExclude = x[1];
 		var o = useState({}), overwrite = o[0], setOverwrite = o[1];
+		var g = useState({}), fields = g[0], setFields = g[1]; // posts whose field differences are confirmed
 		var stop = useRef(false);
 
 		function call(name, input) {
@@ -156,7 +176,7 @@
 			}
 			return next().catch(fail);
 		}
-		function check(d) { if (d && d.status === 'planning') { setExclude({}); setOverwrite({}); return loop('prepare', 'planning'); } }
+		function check(d) { if (d && d.status === 'planning') { setExclude({}); setOverwrite({}); setFields({}); return loop('prepare', 'planning'); } }
 
 		// Checking writes nothing, so it continues by itself; a run that was interrupted waits for a click.
 		useEffect(function () { call('status').then(check); }, []);
@@ -176,14 +196,17 @@
 		var choosing = view.status === 'awaiting_confirm';
 		var held = choosing ? heldBack(items, exclude) : {};
 		var ready = items.filter(function (i) { return i.status === 'ready'; });
-		var going = ready.filter(function (i) { return !exclude[i.post_id] && !held[i.post_id] && (!i.needs_overwrite || overwrite[i.post_id]); });
+		var going = ready.filter(function (i) { return !exclude[i.post_id] && !held[i.post_id] && (!i.needs_overwrite || overwrite[i.post_id]) && (!i.fields.length || fields[i.post_id]); });
 		var waiting = ready.filter(function (i) { return !exclude[i.post_id] && !held[i.post_id] && i.needs_overwrite && !overwrite[i.post_id]; });
+
+		var differing = ready.filter(function (i) { return !exclude[i.post_id] && !held[i.post_id] && i.fields.length; });
+		var unconfirmed = differing.filter(function (i) { return !fields[i.post_id]; });
 
 		function toggle(set, map, id, on) { var m = Object.assign({}, map); if (on) { m[id] = true; } else { delete m[id]; } set(m); }
 		function ids(map) { return Object.keys(map).map(Number); }
 
 		function start() {
-			call('confirm', { exclude: ids(exclude), overwrite: ids(overwrite).filter(function (id) { return !exclude[id]; }) }).then(function (d) {
+			call('confirm', { exclude: ids(exclude), overwrite: ids(overwrite).filter(function (id) { return !exclude[id]; }), confirm_fields: ids(fields).filter(function (id) { return !exclude[id]; }) }).then(function (d) {
 				if (d && d.status === 'running') { loop('step', 'running'); }
 			});
 		}
@@ -205,6 +228,14 @@
 		} else if (choosing) {
 			top = el(Fragment, null,
 				el(Summary, { view: view, going: going }),
+				differing.length ? el(Notice, { status: unconfirmed.length ? 'warning' : 'info' },
+					sprintf(_n('%d page has fields that differ on the target. Check the differences below; the page is skipped until you confirm them.', '%d pages have fields that differ on the target. Check the differences below; each page is skipped until you confirm them.', differing.length, 'awesome-xp'), differing.length),
+					el('p', null, el('label', null, el('input', { type: 'checkbox', className: 'awx-confirm-all', checked: !unconfirmed.length, onChange: function (ev) {
+						var m = {};
+						if (ev.target.checked) { differing.forEach(function (i) { m[i.post_id] = true; }); }
+						setFields(m);
+					} }), ' ', __('I checked them all: replace the fields on every page', 'awesome-xp')))
+				) : null,
 				waiting.length ? el(Notice, { status: 'warning' }, sprintf(_n('%d page was edited on the target and is skipped unless you tick Overwrite.', '%d pages were edited on the target and are skipped unless you tick Overwrite.', waiting.length, 'awesome-xp'), waiting.length)) : null
 			);
 			actions = [
@@ -245,7 +276,7 @@
 				el('p', { 'aria-live': 'polite' }, busy ? el(C.Spinner) : null, ' ', sprintf(__('%1$d of %2$d pages', 'awesome-xp'), now, p.total), current ? ' · ' + current.title : '')
 			) : null,
 			el('div', { className: 'awx-batch-actions' }, actions.map(function (a, k) { return el(Fragment, { key: k }, a); })),
-			el('div', { className: 'awx-batch-scroll' }, el('table', { className: 'wp-list-table widefat striped awx-batch-table' },
+			el('div', { className: 'awx-batch-scroll' }, el('table', { className: 'wp-list-table widefat awx-batch-table' },
 				el('thead', null, el('tr', null,
 					choosing ? el('td', { className: 'awx-col-tick' }, ready.length ? el('input', { type: 'checkbox', checked: !!ticks, 'aria-label': __('Select all', 'awesome-xp'), onChange: function (ev) {
 						var m = {};
@@ -262,15 +293,21 @@
 					var isReady = i.status === 'ready';
 					var out = choosing && isReady && (exclude[i.post_id] || held[i.post_id]);
 					var ask = choosing && isReady && !out && i.needs_overwrite;
-					return el('tr', { key: i.item_id, className: out ? 'is-left-out' : '' },
+					var showFields = i.fields.length && (i.status === 'ready' ? choosing && !out : ['queued', 'running', 'blocked'].indexOf(i.status) < 0);
+					return el(Fragment, { key: i.item_id }, el('tr', { className: out ? 'is-left-out' : '' },
 						choosing ? el('td', { className: 'awx-col-tick' }, isReady ? el('input', { type: 'checkbox', checked: !exclude[i.post_id], 'aria-label': sprintf(__('Sync %s', 'awesome-xp'), name), onChange: function (ev) { toggle(setExclude, exclude, i.post_id, !ev.target.checked); } }) : null) : null,
 						el('td', null, el('a', { href: cfg.editUrl + i.post_id }, el('strong', null, name)), i.permalink ? el('div', null, el('a', { href: i.permalink, target: '_blank', rel: 'noreferrer' }, __('View on target', 'awesome-xp'))) : null),
 						el('td', null, change(i)),
 						el('td', null, el('span', { className: 'awx-batch-badge is-' + i.status }, ITEM_STATUS[i.status] || i.status), i.status === 'running' && i.progress ? el('div', { className: 'description' }, i.progress.done + ' / ' + i.progress.total) : null),
 						el('td', null, el(Notes, { item: i, heldBy: held[i.post_id] },
-							ask ? el('label', null, el('input', { type: 'checkbox', checked: !!overwrite[i.post_id], onChange: function (ev) { toggle(setOverwrite, overwrite, i.post_id, ev.target.checked); } }), ' ', __('Overwrite the version on the target (it was edited there; a revision is kept)', 'awesome-xp')) : null
+							ask ? el('label', null, el('input', { type: 'checkbox', checked: !!overwrite[i.post_id], onChange: function (ev) { toggle(setOverwrite, overwrite, i.post_id, ev.target.checked); } }), ' ', __('Overwrite the version on the target (it was edited there; a revision is kept)', 'awesome-xp')) : null,
+							isReady && i.fields_kept.length ? el('p', { className: 'description' }, sprintf(__('Only on the target, kept: %s', 'awesome-xp'), i.fields_kept.join(', '))) : null
 						))
-					);
+					), showFields ? el('tr', { className: 'awx-fields-row' }, el('td', { colSpan: choosing ? 5 : 4 },
+						i.status === 'ready'
+							? el(Fields, { item: i, checked: !!fields[i.post_id], onChange: function (on) { toggle(setFields, fields, i.post_id, on); } })
+							: el('details', null, el('summary', null, sprintf(_n('%d field difference', '%d field differences', i.fields.length, 'awesome-xp'), i.fields.length)), el(Fields, { item: i, checked: i.status === 'done' }))
+					)) : null);
 				}))
 			)),
 			el('p', null, el('a', { href: cfg.batchesUrl }, __('All bulk syncs', 'awesome-xp')))

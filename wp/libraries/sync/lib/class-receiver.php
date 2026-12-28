@@ -130,7 +130,7 @@ class Receiver {
 			'sync_version'    => AWX_SYNC_VERSION,
 			'protocol'        => AWX_SYNC_PROTOCOL,
 			'registry_hash'   => Reference_Registry::instance()->hash(),
-			'features'        => array(Transformer::FEATURE_LINK_SUFFIX, self::FEATURE_RESERVE, self::FEATURE_BATCH_AUDIT),
+			'features'        => array(Transformer::FEATURE_LINK_SUFFIX, self::FEATURE_RESERVE, self::FEATURE_BATCH_AUDIT, Field_Store::FEATURE),
 			'post_types'      => self::allowed_post_types(),
 			'server_time'     => \time(),
 			'home_url'        => \untrailingslashit(\home_url()),
@@ -182,6 +182,14 @@ class Receiver {
 					$out['warnings'][] = array('code' => 'post_type_differs', 'message' => "The target post #{$id} is a {$post->post_type}, the source is a {$page['type']}; the type is not changed.");
 				}
 			}
+		}
+		if (isset($page['fields']) && $p['type_allowed']) {
+			$store  = new Field_Store($this->site, $this->transformer);
+			$fields = Field_Store::accept($page['fields'], $p['prod_type'] ?? (string) $page['type']);
+			if ($p['status'] === 'exists') {
+				$p['fields'] = $store->compare($p['prod_id'], $fields);
+			}
+			$out['warnings'] = \array_merge($out['warnings'], $store->warnings($fields));
 		}
 		$out['page'] = $p;
 
@@ -377,9 +385,30 @@ class Receiver {
 		$res = $this->transformer->resolve((string) $payload['content'], $terms_catalog);
 		$this->assert_resolved($res, (array) ($payload['source_hosts'] ?? array()));
 
+		// Fields: all of them on a new page, on an existing one those that differ.
+		$with_fields = isset($payload['fields']) && \is_array($payload['fields']);
+		$store  = new Field_Store($this->site, $this->transformer);
+		$fields = $with_fields ? Field_Store::accept($payload['fields'], $existing !== null ? \get_post($existing)->post_type : $type) : array();
+		$keys   = \array_map('strval', \array_keys($fields));
+		$diff   = array();
+		if ($with_fields && $existing !== null) {
+			$cmp = $store->compare($existing, $fields);
+			if (!\hash_equals($cmp['state'], (string) ($payload['expected_fields'] ?? ''))) {
+				throw new Sync_Http_Exception('conflict', 'Fields of the target page changed since the plan was made. Re-plan and confirm again.', 409);
+			}
+			$keys = $cmp['write'];
+			$diff = $cmp['diff'];
+			if ($diff && empty($payload['fields_confirmed'])) {
+				throw new Sync_Http_Exception('fields_unconfirmed', 'Fields differ on the target page. Confirm the differences to replace them.', 409, array('fields' => \array_column($diff, 'label')));
+			}
+		}
+		$local = $store->resolve($fields, $keys, $terms_catalog);
+		$this->assert_resolved($local['result'], (array) ($payload['source_hosts'] ?? array()));
+		$values = $local['values'];
+
 		// Featured image and parent resolve before anything is written.
 		$thumb = null;
-		if (!empty($payload['featured_media'])) {
+		if (!$with_fields && !empty($payload['featured_media'])) {
 			$thumb = $this->site->media_id_by_uuid((string) $payload['featured_media']);
 			if ($thumb === null) {
 				throw new Sync_Http_Exception('unresolved_references', 'The featured image is not on the target yet.', 422, array('missing' => array(array('type' => 'media', 'key' => $payload['featured_media']))));
@@ -393,8 +422,15 @@ class Receiver {
 				$warnings[] = array('code' => 'parent_missing', 'message' => 'The parent page is not on the target; the page was created at the top level.');
 			}
 		}
+		$unwritten = array();
+		if (\in_array('@parent', $keys, true) && !isset($values['@parent'])) {
+			$unwritten[] = '@parent';
+			if ($existing !== null) {
+				$warnings[] = array('code' => 'parent_missing', 'message' => 'The new parent page is not on the target; the page keeps its current parent there.');
+			}
+		}
 
-		$result = Service_User::run(function ($service_uid) use ($payload, $uuid, $type, $status, $existing, $reserved, $res, $thumb, $parent, $terms_catalog, &$warnings) {
+		$result = Service_User::run(function ($service_uid) use ($payload, $uuid, $type, $status, $existing, $reserved, $res, $thumb, $parent, $terms_catalog, $with_fields, $store, $fields, $keys, $values, $unwritten, &$warnings) {
 			$postarr = array(
 				'post_type'    => $existing !== null ? \get_post($existing)->post_type : $type,
 				'post_content' => $res->content,
@@ -406,8 +442,9 @@ class Receiver {
 			}
 			if ($existing !== null) {
 				$postarr['ID'] = $existing;
-				$id = \wp_update_post(\wp_slash($postarr), true);
+				$id = \wp_update_post(\wp_slash(Field_Store::postarr($values) + $postarr), true);
 			} else {
+				$postarr = Field_Store::postarr($values) + $postarr;
 				$postarr['post_title']  = isset($payload['title']) ? (string) $payload['title'] : '';
 				$postarr['post_name']   = isset($payload['slug']) ? (string) $payload['slug'] : '';
 				$postarr['post_parent'] = $parent;
@@ -433,14 +470,17 @@ class Receiver {
 			\delete_post_meta($id, self::META_RESERVED);
 			self::stamp_hashes((int) $id, (string) $payload['hash']);
 
-			if ($thumb !== null) {
+			if ($with_fields) {
+				$store->write((int) $id, $keys, $values);
+				Field_Store::stamp((int) $id, $fields, $unwritten);
+			} elseif ($thumb !== null) {
 				\set_post_thumbnail($id, $thumb);
 			} elseif (\array_key_exists('featured_media', $payload) && empty($payload['featured_media']) && $existing !== null) {
 				\delete_post_thumbnail($id);
 			}
 
 			// Term assignments by slug, grouped per taxonomy; untouched taxonomies keep their terms.
-			if (isset($payload['terms']) && \is_array($payload['terms'])) {
+			if (!$with_fields && isset($payload['terms']) && \is_array($payload['terms'])) {
 				$by_tax = array();
 				foreach ($payload['terms'] as $key) {
 					$info = $terms_catalog[$key] ?? null;
@@ -460,14 +500,6 @@ class Receiver {
 				}
 			}
 
-			// Registered extra meta (declared via the awx_sync_page_meta_keys filter).
-			$meta_keys = (array) \apply_filters('awx_sync_page_meta_keys', array());
-			foreach ((array) ($payload['meta'] ?? array()) as $k => $v) {
-				if (\in_array($k, $meta_keys, true)) {
-					\update_post_meta($id, $k, $v);
-				}
-			}
-
 			\do_action('awx_sync_after_write', (int) $id, 'page');
 			return array(
 				'id'          => (int) $id,
@@ -478,6 +510,11 @@ class Receiver {
 				'warnings'    => $warnings,
 			);
 		});
+		$result['fields'] = array();
+		foreach ($diff as $d) {
+			$to = isset($fields[$d['key']]) ? $store->show($fields[$d['key']]['v'], $d['key']) : '';
+			$result['fields'][] = \array_combine(array('from', 'to'), Planner::contrast($d['from'], $to, 60)) + array('label' => $d['label']);
+		}
 		Step_Store::record($run_id, $step_id, 'page', $uuid, 'done', $result);
 		$this->audit_page($payload, $run_id, $result);
 		return $result;
@@ -491,7 +528,7 @@ class Receiver {
 	private function audit_page(array $payload, string $run_id, array $result): void {
 		$info  = (array) ($payload['release'] ?? array());
 		$title = isset($payload['title']) ? (string) $payload['title'] : 'Page';
-		$item  = array('key' => 'page:' . $payload['uuid'], 'kind' => 'page', 'title' => $title, 'action' => !empty($result['created']) ? 'created' : 'updated', 'post_id' => (int) $result['id']);
+		$item  = array('key' => 'page:' . $payload['uuid'], 'kind' => 'page', 'title' => $title, 'action' => !empty($result['created']) ? 'created' : 'updated', 'post_id' => (int) $result['id'], 'note' => Planner::fields_note((array) ($result['fields'] ?? array())));
 		$data  = self::release_fields($payload);
 
 		$batch_id = isset($info['batch_id']) && \is_string($info['batch_id']) ? $info['batch_id'] : '';
@@ -601,7 +638,8 @@ class Receiver {
 				$asked  = (string) ($p['slug'] ?? '');
 				$parent = !empty($p['parent_uuid']) ? (int) ((new WP_Site_Resolver(false))->post_id_by_uuid((string) $p['parent_uuid']) ?? 0) : 0;
 				$slug   = $asked !== '' ? $asked : \sanitize_title($title, $uuid);
-				$now    = \current_time('mysql', true);
+				// Links may contain the date, so it has to be the one the page will get.
+				$now    = \preg_match('/^[1-9]\d{3}-\d\d-\d\d \d\d:\d\d:\d\d$/', (string) ($p['date'] ?? '')) ? (string) $p['date'] : \current_time('mysql', true);
 				$postarr = array(
 					'post_type'     => $type,
 					'post_status'   => 'draft',

@@ -105,6 +105,14 @@ class Fake_Site implements Site_Resolver {
 		);
 	}
 
+	/** post id => fields as Field_Store::read() returns them */
+	public $fields = array();
+	/** user id => login */
+	public $users = array();
+	public function post_fields(int $id): array { return $this->fields[$id] ?? array(); }
+	public function user_login(int $id): ?string { return $this->users[$id] ?? null; }
+	public function user_id(string $login): ?int { $id = array_search($login, $this->users, true); return $id === false ? null : (int) $id; }
+
 	public function block_uuid(int $id): ?string { return isset($this->blocks[$id]) ? $this->blocks[$id]['uuid'] : null; }
 	public function block_id_by_uuid(string $uuid): ?int { return $this->find_by_uuid($this->blocks, $uuid); }
 	public function block_content(int $id): ?string { return isset($this->blocks[$id]) ? $this->blocks[$id]['content'] : null; }

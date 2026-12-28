@@ -47,6 +47,8 @@ abstract class Sync_Operation extends Operation_Base {
 		switch ($code) {
 			case 'overwrite_required':
 				return 'Call awesome/sync-confirm with overwrite=true to replace the target page.';
+			case 'fields_unconfirmed':
+				return 'Show plan.summary.fields to the user, then call awesome/sync-confirm with confirm_fields=true.';
 			case 'conflict':
 			case 'edited_on_prod':
 				return 'Call awesome/sync-resume to re-plan, then confirm again.';
@@ -112,8 +114,9 @@ class Sync_Confirm extends Sync_Operation {
 			return $o;
 		}
 		$overwrite = !empty($params['overwrite']);
-		return $this->guard(function () use ($o, $run_id, $overwrite) {
-			return $o->confirm($run_id, $overwrite);
+		$fields = !empty($params['confirm_fields']);
+		return $this->guard(function () use ($o, $run_id, $overwrite, $fields) {
+			return $o->confirm($run_id, $overwrite, $fields);
 		});
 	}
 }
@@ -252,8 +255,9 @@ class Sync_Batch_Confirm extends Sync_Batch_Operation {
 	public function execute(array $params = []) {
 		$id = (string) ($params['batch_id'] ?? '');
 		$overwrite = !empty($params['overwrite_all']) ? true : (array) ($params['overwrite'] ?? array());
-		return $this->batch(function ($o) use ($id, $overwrite, $params) {
-			return $o->confirm_batch($id, $overwrite, (array) ($params['exclude'] ?? array()));
+		$fields = !empty($params['confirm_fields_all']) ? true : (array) ($params['confirm_fields'] ?? array());
+		return $this->batch(function ($o) use ($id, $overwrite, $fields, $params) {
+			return $o->confirm_batch($id, $overwrite, (array) ($params['exclude'] ?? array()), $fields);
 		}, $id);
 	}
 }
@@ -314,8 +318,8 @@ class Sync_Abilities {
 			),
 			'awesome/sync-confirm' => array(
 				'label' => 'Sync Confirm', 'category' => 'awesome-sync', 'tier' => 'publish', 'operation' => Sync_Confirm::class,
-				'description' => 'Confirms the dry run so steps may be executed. overwrite=true is required when the target page was edited since the last sync.',
-				'input_schema' => array('type' => 'object', 'required' => array('run_id'), 'properties' => $run + array('overwrite' => array('type' => 'boolean', 'default' => false))),
+				'description' => 'Confirms the dry run so steps may be executed. overwrite=true is required when the target page was edited since the last sync. confirm_fields=true is required when plan.summary.fields is not empty: show those differences (title, slug, custom fields and so on; the value on the target and the new one) to the user first.',
+				'input_schema' => array('type' => 'object', 'required' => array('run_id'), 'properties' => $run + array('overwrite' => array('type' => 'boolean', 'default' => false), 'confirm_fields' => array('type' => 'boolean', 'default' => false, 'description' => 'The user agreed to the differences in plan.summary.fields'))),
 			),
 			'awesome/sync-step' => array(
 				'label' => 'Sync Step', 'category' => 'awesome-sync', 'tier' => 'publish', 'operation' => Sync_Step::class,
@@ -349,10 +353,12 @@ class Sync_Abilities {
 			),
 			'awesome/sync-batch-confirm' => array(
 				'label' => 'Sync Batch Confirm', 'category' => 'awesome-sync', 'tier' => 'publish', 'operation' => Sync_Batch_Confirm::class,
-				'description' => 'Confirms the combined dry run. Posts that were edited on the target (needs_overwrite) are skipped unless listed in overwrite. Blocked posts are left out.',
+				'description' => 'Confirms the combined dry run. Posts that were edited on the target (needs_overwrite) are skipped unless listed in overwrite. Posts with entries in fields differ on the target in title, slug, custom fields and so on: show those differences to the user first; they are skipped unless listed in confirm_fields. Blocked posts are left out.',
 				'input_schema' => array('type' => 'object', 'required' => array('batch_id'), 'properties' => $batch + array(
 					'overwrite'     => $ids + array('description' => 'post_ids whose edits on the target may be replaced'),
 					'overwrite_all' => array('type' => 'boolean', 'default' => false, 'description' => 'Replace edits on the target for every post'),
+					'confirm_fields' => $ids + array('description' => 'post_ids whose field differences the user agreed to'),
+					'confirm_fields_all' => array('type' => 'boolean', 'default' => false, 'description' => 'The user agreed to the field differences of every post'),
 					'exclude'       => $ids + array('description' => 'post_ids to leave out'),
 				)),
 			),

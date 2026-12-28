@@ -32,6 +32,7 @@ require_once $lib . 'class-transform-result.php';
 require_once $lib . 'class-block-serializer.php';
 require_once $lib . 'class-reference-registry.php';
 require_once $lib . 'class-transformer.php';
+require_once $lib . 'class-field-store.php';
 require_once $lib . 'class-extractor.php';
 require_once $lib . 'class-signer.php';
 require_once $lib . 'class-planner.php';

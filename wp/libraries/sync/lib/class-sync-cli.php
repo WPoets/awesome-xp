@@ -392,6 +392,10 @@ class Sync_CLI_Command extends \WP_CLI_Command
      * [--overwrite]
      * : Replace the target page even if it was edited there since the last sync.
      *
+     * [--confirm-fields]
+     * : Replace fields (title, slug, custom fields and so on) that differ on the
+     * target. The dry run lists them; without this flag such posts are not synced.
+     *
      * ## EXAMPLES
      *
      *     $ wp awx sync push 123
@@ -426,6 +430,7 @@ class Sync_CLI_Command extends \WP_CLI_Command
         $s = $p['plan']['summary'];
         \WP_CLI::line(sprintf('Plan: %s page (%s -> %s), %d media (%s, push %d / pull %d), %d reusable block(s), %d other page(s) affected.',
             $s['page_action'], $s['from_status'] ?? 'new', $s['to_status'], $s['media_count'], \aw2\sync\Planner::human((int) $s['media_bytes']), $s['media_push'], $s['media_pull'], $s['blocks_count'], count($s['affected_pages'])));
+        $this->print_fields($s['fields'], $s['fields_kept']);
         foreach ($p['plan']['warnings'] as $w) {
             \WP_CLI::warning($w['code'] . ': ' . $w['message']);
         }
@@ -443,7 +448,7 @@ class Sync_CLI_Command extends \WP_CLI_Command
             \WP_CLI::line('Dry run only. Re-run with --yes to execute.');
             return;
         }
-        $run('awesome/sync-confirm', ['run_id' => $a['run_id'], 'overwrite' => !empty($assoc_args['overwrite'])]);
+        $run('awesome/sync-confirm', ['run_id' => $a['run_id'], 'overwrite' => !empty($assoc_args['overwrite']), 'confirm_fields' => !empty($assoc_args['confirm-fields'])]);
 
         $total = count($p['steps']);
         $bar = \WP_CLI\Utils\make_progress_bar('Syncing', $total);
@@ -473,6 +478,19 @@ class Sync_CLI_Command extends \WP_CLI_Command
         }
     }
 
+    private function print_fields(array $fields, array $kept, string $prefix = ''): void
+    {
+        foreach ($fields as $f) {
+            \WP_CLI::line(sprintf('%sFIELD %s: %s -> %s%s', $prefix, $f['label'], $f['from'] === '' ? '(empty)' : $f['from'], $f['to'] === '' ? '(empty)' : $f['to'], $f['edited'] ? ' [edited on the target]' : ''));
+        }
+        if ($fields) {
+            \WP_CLI::line($prefix . 'These fields differ on the target. Add --confirm-fields to replace them.');
+        }
+        if ($kept) {
+            \WP_CLI::line($prefix . 'Only on the target, kept: ' . implode(', ', $kept));
+        }
+    }
+
     /** `push` with several IDs. Ends with an error status when any post was not synced. */
     private function push_batch(array $args, array $assoc_args): void
     {
@@ -498,6 +516,7 @@ class Sync_CLI_Command extends \WP_CLI_Command
             return ['id' => $i['post_id'], 'title' => $i['title'], 'action' => $i['status'] === 'ready' ? $i['action'] : $i['status'], 'status' => ($i['from_status'] ?? 'new') . ' -> ' . ($i['to_status'] ?? '?'), 'media' => $i['media_count'], 'blocks' => $i['blocks_count'], 'edited_there' => $i['needs_overwrite'] ? 'yes' : ''];
         }, $b['items']), ['id', 'title', 'action', 'status', 'media', 'blocks', 'edited_there']);
         foreach ($b['items'] as $i) {
+            $this->print_fields($i['fields'], $i['fields_kept'], "#{$i['post_id']} ");
             foreach ($i['warnings'] as $w) {
                 \WP_CLI::warning("#{$i['post_id']} {$w['code']}: {$w['message']}");
             }
@@ -517,7 +536,7 @@ class Sync_CLI_Command extends \WP_CLI_Command
             return;
         }
 
-        $b = $run('awesome/sync-batch-confirm', ['batch_id' => $id, 'overwrite_all' => !empty($assoc_args['overwrite'])]);
+        $b = $run('awesome/sync-batch-confirm', ['batch_id' => $id, 'overwrite_all' => !empty($assoc_args['overwrite']), 'confirm_fields_all' => !empty($assoc_args['confirm-fields'])]);
         $shown = [];
         while (true) {
             foreach ($b['items'] as $i) {

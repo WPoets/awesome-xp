@@ -9,6 +9,12 @@ class Transform_Result {
 	/** @var string */
 	public $content = '';
 
+	/** @var array the values, for Transformer::field() */
+	public $values = array();
+
+	/** @var string|null why a field cannot be sent (Transformer::field() only) */
+	public $skip = null;
+
 	/** @var bool */
 	public $changed = false;
 

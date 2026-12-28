@@ -31,13 +31,15 @@ class Orchestrator {
 		if (!is_source()) {
 			throw new Sync_Exception('not_source', 'This site is not configured as a sync source (AWX_SYNC_ROLE).');
 		}
+		$hs = $hs ?? $this->handshake();
+		$with_fields = \in_array(Field_Store::FEATURE, (array) ($hs['features'] ?? array()), true);
 		$extractor = new Extractor($this->site, $this->transformer);
-		$manifest  = $extractor->analyze($post_id);
+		$manifest  = $extractor->analyze($post_id, $with_fields);
+		$manifest['fields_unsupported'] = !$with_fields;
 		$manifest['registry_hash'] = Reference_Registry::instance()->hash();
 		$manifest['source_hosts']  = $this->site->own_hosts();
 		$manifest['source_home']   = $this->site->home_url();
 
-		$hs = $hs ?? $this->handshake();
 		$manifest['handshake'] = $hs;
 		if (!\in_array($manifest['page']['type'], (array) ($hs['post_types'] ?? array()), true)) {
 			throw new Sync_Exception('post_type_not_allowed', 'The target does not accept the post type ' . $manifest['page']['type'] . '.');
@@ -74,7 +76,7 @@ class Orchestrator {
 		$run = $this->load($run_id, array('planning', 'awaiting_confirm', 'failed', 'running'));
 		$m   = $run['manifest'];
 		$req = array(
-			'page'       => array('uuid' => $m['page']['uuid'], 'type' => $m['page']['type'], 'status' => $m['page']['status'], 'hash' => Planner::outgoing_hash($m['page']['hash'], (string) $m['page']['content'], $m)),
+			'page'       => array('uuid' => $m['page']['uuid'], 'type' => $m['page']['type'], 'status' => $m['page']['status'], 'hash' => Planner::outgoing_hash($m['page']['hash'], (string) $m['page']['content'], $m)) + (isset($m['page']['fields']) ? array('fields' => $m['page']['fields']) : array()),
 			'media'      => \array_map(function ($x) { return array('sha256' => $x['sha256'], 'bytes' => $x['bytes']); }, $m['media']),
 			'blocks'     => \array_map(function ($b) use ($m) { return array('uuid' => $b['uuid'], 'hash' => Planner::outgoing_hash($b['hash'], (string) $b['content'], $m)); }, $m['blocks']),
 			'posts'      => $m['posts'] + (!empty($m['parent']) ? array($m['parent']['uuid'] => $m['parent']) : array()),
@@ -85,6 +87,10 @@ class Orchestrator {
 		);
 		$answer = $this->client->post('/plan', $req);
 		$this->throw_if_error($answer, 'plan');
+		$store = new Field_Store($this->site, $this->transformer);
+		foreach ((array) ($answer['page']['fields']['diff'] ?? array()) as $i => $d) {
+			$answer['page']['fields']['diff'][$i]['to'] = $store->show((array) ($m['page']['fields'][$d['key']]['v'] ?? array()), (string) $d['key']);
+		}
 
 		$built = Planner::build($m, $answer, (array) ($m['handshake'] ?? array()), 'wp_generate_uuid4');
 		$built['target'] = $answer;
@@ -98,13 +104,17 @@ class Orchestrator {
 	}
 
 	/** User confirmed the dry run. */
-	public function confirm(string $run_id, bool $overwrite = false): array {
+	public function confirm(string $run_id, bool $overwrite = false, bool $fields = false): array {
 		$run  = $this->load($run_id, array('awaiting_confirm'));
 		$plan = $run['plan'];
 		if (!empty($plan['summary']['edited_on_prod']) && !$overwrite) {
 			throw new Sync_Exception('overwrite_required', 'The target page was edited since the last sync; confirm the overwrite explicitly.');
 		}
+		if (!empty($plan['summary']['fields']) && !$fields) {
+			throw new Sync_Exception('fields_unconfirmed', 'Fields differ on the target and would be replaced: ' . \implode(', ', \array_column($plan['summary']['fields'], 'label')) . '. Confirm the field changes explicitly.');
+		}
 		$plan['overwrite'] = $overwrite;
+		$plan['fields_confirmed'] = $fields;
 		Manifest_Store::update($run_id, array('plan' => $plan, 'status' => 'running'));
 		return $this->view($run_id);
 	}
@@ -180,7 +190,7 @@ class Orchestrator {
 			'status'       => 'success',
 			'target_url'   => $this->client->target_url(),
 			'summary'      => array('total' => 1, 'by_kind' => array('page' => 1)),
-			'items'        => array(array('key' => 'page:' . $run['post_id'], 'kind' => 'page', 'title' => $title, 'action' => !empty($result['created']) ? 'created' : 'updated', 'post_id' => (int) ($result['id'] ?? 0))),
+			'items'        => array(array('key' => 'page:' . $run['post_id'], 'kind' => 'page', 'title' => $title, 'action' => !empty($result['created']) ? 'created' : 'updated', 'post_id' => (int) ($result['id'] ?? 0), 'note' => Planner::fields_note((array) ($result['fields'] ?? array())))),
 			'completed_at' => \current_time('mysql', true),
 		));
 	}
@@ -277,7 +287,11 @@ class Orchestrator {
 			'terms_catalog'      => $m['terms'],
 			'source_hosts'       => $m['source_hosts'],
 			'release'            => $this->release_info(),
-		)));
+		), isset($m['page']['fields']) ? array(
+			'fields'           => Planner::outgoing_fields($m['page']['fields'], $m, (array) ($run['plan']['target'] ?? array())),
+			'expected_fields'  => $pp['fields']['state'] ?? null,
+			'fields_confirmed' => !empty($run['plan']['fields_confirmed']),
+		) : array()));
 		$this->throw_if_error($res, 'page');
 		return $res;
 	}

@@ -23,3 +23,14 @@
 .awx-batch-badge.is-partial, .awx-batch-badge.is-skipped, .awx-batch-badge.is-awaiting_confirm { background: #fcf0d0; color: #6b4300; }
 .awx-batch-badge.is-running, .awx-batch-badge.is-planning { background: #dcebf7; color: #0a4b78; }
 .awx-batch-recent { max-width: 1000px; }
+.awx-batch-table > tbody > tr > td { border-top: 1px solid #dcdcde; }
+.awx-batch-table > tbody > tr.awx-fields-row > td { border-top: 0; padding-top: 0; }
+.awx-fields { border: 1px solid #dba617; border-left-width: 4px; background: #fcf9e8; padding: 8px 12px; }
+.awx-fields.is-confirmed { border-color: #00a32a; background: #f3faf4; }
+.awx-fields table { width: 100%; border-collapse: collapse; margin-bottom: 8px; table-layout: fixed; }
+.awx-fields th, .awx-fields td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; overflow-wrap: anywhere; font-size: 13px; }
+.awx-fields thead th { font-weight: 600; border-bottom: 1px solid #dcdcde; }
+.awx-fields tbody th { font-weight: 600; }
+.awx-fields .is-from { color: #8a2424; }
+.awx-fields .is-to { color: #005c12; }
+.awx-field-edited { font-weight: 400; color: #7a4b00; }

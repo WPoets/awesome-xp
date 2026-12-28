@@ -36,6 +36,27 @@
 		});
 	}
 
+	/**
+	 * Save the page and its meta boxes. Fields such as ACF's live in meta boxes: the editor saves
+	 * those in a second request after the page, and changing one doesn't make the page "dirty".
+	 */
+	function savePage(dirty) {
+		var boxes = wp.data.select('core/edit-post');
+		var hasBoxes = !!(boxes && boxes.hasMetaBoxes && boxes.hasMetaBoxes());
+		if (!dirty && !hasBoxes) { return Promise.resolve(); }
+		function boxesSaved() {
+			return new Promise(function (r) { setTimeout(r, 200); }).then(function () { return boxes.isSavingMetaBoxes() ? boxesSaved() : null; });
+		}
+		return Promise.resolve(wp.data.dispatch('core/editor').savePost()).then(function () {
+			if (wp.data.select('core/editor').didPostSaveRequestFail()) {
+				var err = new Error(__('The page could not be saved, so nothing was synced.', 'awesome-xp'));
+				err.code = 'save_failed';
+				throw err;
+			}
+			return hasBoxes ? boxesSaved() : null;
+		});
+	}
+
 	function human(bytes) {
 		bytes = Number(bytes) || 0;
 		if (bytes >= 1048576) { return (bytes / 1048576).toFixed(1) + ' MB'; }
@@ -75,13 +96,24 @@
 			s.unpublishes ? el(Notice, { status: 'warning' }, __('This sync takes a live page out of publish on the target.', 'awesome-xp')) : null,
 			s.edited_on_prod ? el(Notice, { status: 'error' }, __('The target page was edited since the last sync. Its edits will be replaced (a revision is kept).', 'awesome-xp')) : null,
 			s.affected_pages && s.affected_pages.length ? el('details', null, el('summary', null, __('Other pages that will change', 'awesome-xp')), el('ul', { style: { paddingLeft: '18px' } }, s.affected_pages.map(function (p) { return el('li', { key: p.id }, el('a', { href: p.permalink, target: '_blank', rel: 'noreferrer' }, p.title || ('#' + p.id))); }))) : null,
+			s.fields && s.fields.length ? el(Notice, { status: 'warning' },
+				el('strong', null, __('These fields differ on the target and will be replaced:', 'awesome-xp')),
+				s.fields.map(function (f) {
+					return el('div', { key: f.key, title: f.key, style: { marginTop: '8px', overflowWrap: 'anywhere' } },
+						el('strong', null, f.label), f.edited ? ' (' + __('edited on the target', 'awesome-xp') + ')' : null,
+						el('div', { style: { color: '#8a2424' } }, __('Now:', 'awesome-xp') + ' ' + (f.from === '' ? __('(empty)', 'awesome-xp') : f.from)),
+						el('div', { style: { color: '#005c12' } }, __('New:', 'awesome-xp') + ' ' + (f.to === '' ? __('(empty)', 'awesome-xp') : f.to))
+					);
+				})
+			) : null,
+			s.fields_kept && s.fields_kept.length ? el('p', { className: 'description' }, __('Only on the target, kept:', 'awesome-xp') + ' ' + s.fields_kept.join(', ')) : null,
 			blockers.map(function (b, i) { return el(Notice, { key: 'b' + i, status: 'error' }, b.message); }),
 			warnings.length ? el('details', { open: warnings.length <= 3 }, el('summary', null, warnings.length + ' ' + __('warning(s)', 'awesome-xp')), el('ul', { style: { paddingLeft: '18px', fontSize: '12px' } }, warnings.map(function (w, i) { return el('li', { key: i }, el('code', null, w.code), ' ', w.message); }))) : null
 		);
 	}
 
 	function Sidebar() {
-		var st = useState({ phase: 'idle', view: null, error: null, status: null, overwrite: false, busy: false });
+		var st = useState({ phase: 'idle', view: null, error: null, status: null, overwrite: false, fields: false, busy: false });
 		var state = st[0];
 		var setState = st[1];
 		var cancelled = useRef(false);
@@ -100,9 +132,8 @@
 
 		function start() {
 			cancelled.current = false;
-			patch({ busy: true, error: null, phase: 'saving', view: null, overwrite: false });
-			var save = editor.dirty || editor.isNew ? wp.data.dispatch('core/editor').savePost() : Promise.resolve();
-			Promise.resolve(save).then(function () {
+			patch({ busy: true, error: null, phase: 'saving', view: null, overwrite: false, fields: false });
+			savePage(editor.dirty || editor.isNew).then(function () {
 				patch({ phase: 'analyzing' });
 				return ability('awesome/sync-analyze', { post_id: cfg.postId });
 			}).then(function (a) {
@@ -116,7 +147,7 @@
 
 		function resume(runId) {
 			cancelled.current = false;
-			patch({ busy: true, error: null, phase: 'planning', view: null, overwrite: false });
+			patch({ busy: true, error: null, phase: 'planning', view: null, overwrite: false, fields: false });
 			ability('awesome/sync-resume', { run_id: runId }).then(function (view) {
 				patch({ busy: false, phase: view.status === 'blocked' ? 'blocked' : (view.status === 'done' ? 'done' : 'plan'), view: view });
 			}).catch(fail);
@@ -125,7 +156,7 @@
 		function confirm() {
 			var runId = state.view.run_id;
 			patch({ busy: true, error: null, phase: 'running' });
-			ability('awesome/sync-confirm', { run_id: runId, overwrite: state.overwrite }).then(function (view) {
+			ability('awesome/sync-confirm', { run_id: runId, overwrite: state.overwrite, confirm_fields: state.fields }).then(function (view) {
 				patch({ view: view });
 				return runSteps(runId);
 			}).catch(fail);
@@ -188,8 +219,9 @@
 			body = el(Fragment, null,
 				el(PlanView, { view: view }),
 				state.phase === 'plan' && sum.edited_on_prod ? el(C.CheckboxControl, { label: __('Overwrite the edits made on the target', 'awesome-xp'), checked: state.overwrite, onChange: function (v) { patch({ overwrite: v }); } }) : null,
+				state.phase === 'plan' && sum.fields && sum.fields.length ? el(C.CheckboxControl, { label: __('Replace these fields on the target', 'awesome-xp'), checked: state.fields, onChange: function (v) { patch({ fields: v }); } }) : null,
 				el(C.Flex, { justify: 'flex-start' },
-					state.phase === 'plan' ? el(C.Button, { variant: 'primary', isBusy: state.busy, disabled: state.busy || (sum.edited_on_prod && !state.overwrite), onClick: confirm }, __('Confirm and sync', 'awesome-xp')) : null,
+					state.phase === 'plan' ? el(C.Button, { variant: 'primary', isBusy: state.busy, disabled: state.busy || (sum.edited_on_prod && !state.overwrite) || (sum.fields && sum.fields.length > 0 && !state.fields), onClick: confirm }, __('Confirm and sync', 'awesome-xp')) : null,
 					el(C.Button, { variant: 'secondary', onClick: cancel }, __('Cancel', 'awesome-xp'))
 				)
 			);

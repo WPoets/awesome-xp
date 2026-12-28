@@ -61,10 +61,20 @@ class Planner {
 		} elseif ($exists && ($pp['last_synced_hash'] ?? null) === null) {
 			$warnings[] = array('code' => 'no_sync_history', 'message' => 'The target page was paired manually and has never been synced; its current content will be replaced (a revision is kept).');
 		}
+		// Fields that differ (see Field_Store::compare); the target sends its values, ours are added by the orchestrator.
+		$fields = array();
+		$fields_write = $exists && !empty($pp['fields']['write']);
+		foreach ($exists ? (array) ($pp['fields']['diff'] ?? array()) : array() as $d) {
+			list($from_text, $to_text) = self::contrast((string) $d['from'], (string) ($d['to'] ?? ''));
+			$fields[] = array('key' => (string) $d['key'], 'label' => (string) $d['label'], 'change' => (string) $d['change'], 'edited' => !empty($d['edited']), 'from' => $from_text, 'to' => $to_text);
+		}
+		if ($has_page && !empty($manifest['fields_unsupported'])) {
+			$warnings[] = array('code' => 'fields_unsupported', 'message' => 'The plugin on the target is too old to receive custom fields and changes to the title, slug, date or parent. Update it first, or only content, status, featured image and terms are synced.');
+		}
 		$parent = (string) ($page['parent_uuid'] ?? '');
-		if ($has_page && !$exists && $parent !== '' && ($plan['posts'][$parent]['status'] ?? '') === 'missing') {
+		if ($has_page && (!$exists || \in_array('@parent', \array_column($fields, 'key'), true)) && $parent !== '' && ($plan['posts'][$parent]['status'] ?? '') === 'missing') {
 			$name = (string) ($manifest['parent']['title'] ?? '');
-			$warnings[] = array('code' => 'parent_missing', 'post_uuid' => $parent, 'message' => 'The parent page' . ($name !== '' ? " \"{$name}\"" : '') . ' is not on the target; this page will be created at the top level.');
+			$warnings[] = array('code' => 'parent_missing', 'post_uuid' => $parent, 'message' => 'The parent page' . ($name !== '' ? " \"{$name}\"" : '') . ' is not on the target; this page ' . ($exists ? 'keeps its current parent there.' : 'will be created at the top level.'));
 		}
 		if (empty($handshake['unfiltered_html'])) {
 			$warnings[] = array('code' => 'kses_active', 'message' => 'The target strips unfiltered HTML (DISALLOW_UNFILTERED_HTML); inline styles, iframes and SVG in the content may be removed.');
@@ -126,7 +136,7 @@ class Planner {
 		}
 
 		// Page step: skipped only when nothing at all changed (or there is no page).
-		$page_unchanged = $exists && !empty($pp['unchanged']) && ($from === $to);
+		$page_unchanged = $exists && !empty($pp['unchanged']) && ($from === $to) && !$fields_write;
 		$nothing = $has_page ? ($page_unchanged && empty($steps)) : empty($steps);
 		if (!$nothing && $has_page) {
 			$steps[] = array('step_id' => $uuid_gen(), 'type' => 'page', 'object_uuid' => (string) ($page['uuid'] ?? ''), 'payload' => array('action' => $exists ? 'update' : 'create'));
@@ -183,6 +193,8 @@ class Planner {
 				'publishes'      => $to === 'publish' && $from !== 'publish',
 				'unpublishes'    => $from === 'publish' && $to !== 'publish',
 				'edited_on_prod' => $edited,
+				'fields'         => $nothing ? array() : $fields,
+				'fields_kept'    => $exists ? \array_values((array) ($pp['fields']['kept'] ?? array())) : array(),
 				'affected_pages' => \array_values($affected),
 				'nothing_to_do'  => $nothing,
 				'prod_permalink' => $pp['permalink'] ?? null,
@@ -207,6 +219,48 @@ class Planner {
 			$out[$manifest['self']['uuid']] = $manifest['self'];
 		}
 		return $out;
+	}
+
+	/** Fields as they are sent to the target, with path links for missing pages. */
+	public static function outgoing_fields(array $fields, array $manifest, array $plan): array {
+		foreach ($fields as $key => $f) {
+			\array_walk_recursive($f['v'], function (&$v) use ($manifest, $plan) {
+				if (\is_string($v)) {
+					$v = self::link_fallbacks($v, 'page', $manifest, $plan);
+				}
+			});
+			$fields[$key] = $f;
+		}
+		return $fields;
+	}
+
+	/** Two texts cut down to where they differ. */
+	public static function contrast(string $a, string $b, int $max = 200): array {
+		if (\mb_strlen($a) <= $max && \mb_strlen($b) <= $max) {
+			return array($a, $b);
+		}
+		$x = \mb_str_split($a);
+		$y = \mb_str_split($b);
+		$n = \min(\count($x), \count($y));
+		$i = 0;
+		while ($i < $n && $x[$i] === $y[$i]) {
+			$i++;
+		}
+		$at  = \max(0, $i - 30);
+		$cut = function (array $s) use ($at, $max) {
+			return ($at > 0 ? '…' : '') . \implode('', \array_slice($s, $at, $max)) . (\count($s) > $at + $max ? '…' : '');
+		};
+		return array($cut($x), $cut($y));
+	}
+
+	/** One line for the audit: what was replaced by what. */
+	public static function fields_note(array $fields): string {
+		$parts = array();
+		foreach ($fields as $f) {
+			list($from, $to) = self::contrast((string) $f['from'], (string) $f['to'], 60);
+			$parts[] = $f['label'] . ': ' . ($from === '' ? '(empty)' : $from) . ' → ' . ($to === '' ? '(empty)' : $to);
+		}
+		return \mb_substr(\implode('; ', $parts), 0, 500);
 	}
 
 	/**
