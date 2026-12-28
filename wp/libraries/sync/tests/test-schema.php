@@ -99,7 +99,7 @@ assert_true($threw, "table('') throws InvalidArgumentException");
 // ---------------------------------------------------------------------------
 echo "\n3. Checking dbDelta formatting of generated SQL...\n";
 $sql = Schema::sql();
-assert_true(count($sql) === 6, "sql() returns 6 CREATE TABLE statements");
+assert_true(count($sql) === count(Schema::TABLES), "sql() returns one CREATE TABLE statement per table");
 foreach ($sql as $stmt) {
     assert_true(strpos($stmt, 'PRIMARY KEY  (') !== false, "two spaces after PRIMARY KEY in " . substr($stmt, 13, 30));
     assert_true(strpos($stmt, '`') === false, "no backticks in " . substr($stmt, 13, 30));
@@ -113,28 +113,32 @@ if (!$have_wp) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Fresh install creates all five tables
+// 4. Fresh install creates all tables
 // ---------------------------------------------------------------------------
 echo "\n4. Testing fresh install...\n";
 Schema::uninstall();
 $exists = Schema::tables_exist();
-assert_true(count($exists) === 6 && !in_array(true, $exists, true), "after uninstall() no awx_sync tables exist");
+assert_true(count($exists) === count(Schema::TABLES) && !in_array(true, $exists, true), "after uninstall() no awx_sync tables exist");
 assert_true(get_option(Schema::OPTION) === false, "after uninstall() the version option is gone");
 
 Schema::install();
 $exists = Schema::tables_exist();
-assert_true(!in_array(false, $exists, true), "install() creates all six tables: " . implode(',', array_keys($exists)));
+assert_true(!in_array(false, $exists, true), "install() creates all tables: " . implode(',', array_keys($exists)));
 
 // dbDelta should now consider the schema in sync (no ALTERs on a second run).
 require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 $second = dbDelta(Schema::sql(), false);
+// MySQL 8.0.19+ reports `bigint` for bigint(20), which older WordPress takes for a change.
+$second = array_filter($second, function ($change) {
+    return !preg_match('/ from (.+) to (.+)$/', $change, $m) || $m[1] !== preg_replace('/(int)\(\d+\)/', '$1', $m[2]);
+});
 assert_true(empty($second), "second dbDelta run reports no changes (schema matches live tables)" . (empty($second) ? '' : ' — ' . json_encode($second)));
 
 $engines = $wpdb->get_results($wpdb->prepare(
     "SELECT TABLE_NAME, ENGINE, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = %s AND TABLE_NAME LIKE %s",
     DB_NAME, $p . 'awx_sync_%'
 ));
-assert_true(count($engines) === 6, "information_schema lists 6 awx_sync tables");
+assert_true(count($engines) === count(Schema::TABLES), "information_schema lists every awx_sync table");
 foreach ($engines as $row) {
     assert_true($row->ENGINE === 'InnoDB', "{$row->TABLE_NAME} uses InnoDB");
     assert_true(strpos($row->TABLE_COLLATION, 'utf8mb4') === 0, "{$row->TABLE_NAME} collation is utf8mb4 ({$row->TABLE_COLLATION})");

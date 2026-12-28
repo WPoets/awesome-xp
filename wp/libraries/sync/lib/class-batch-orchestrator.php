@@ -484,6 +484,10 @@ class Batch_Orchestrator extends Orchestrator {
 				$failed[$it['response']['uuid']] = $it['response']['title'];
 			}
 		}
+		$post_of = array();
+		foreach ($rows as $it) {
+			$post_of[$it['response']['uuid'] ?? ''] = (int) $it['response']['post_id'];
+		}
 		$items = $media = $blocks = $terms = $affected = array();
 		$sum = array('create' => 0, 'update' => 0, 'publishes' => 0, 'unpublishes' => 0, 'needs_overwrite' => 0);
 		foreach ($rows as $it) {
@@ -514,8 +518,11 @@ class Batch_Orchestrator extends Orchestrator {
 				'from_status'     => $s['from_status'] ?? null,
 				'to_status'       => $s['to_status'] ?? null,
 				'needs_overwrite' => !empty($s['edited_on_prod']),
+				'needs'           => \array_values(\array_intersect_key($post_of, \array_flip($r['needs'] ?? array()))),
 				'media_count'     => \count($r['media'] ?? array()),
 				'blocks_count'    => \count($r['blocks'] ?? array()),
+				'media'           => (object) ($r['media'] ?? array()), // uuid => bytes; the same file can be in several items
+				'blocks'          => \array_keys($r['blocks'] ?? array()),
 				'warnings'        => $warnings,
 				'blockers'        => $r['plan_blockers'] ?? $r['blockers'] ?? array(),
 				'progress'        => $r['progress'] ?? null,

@@ -64,6 +64,7 @@ require_once __DIR__ . '/lib/class-deploy-sets.php';
 require_once __DIR__ . '/lib/class-release-store.php';
 require_once __DIR__ . '/admin/class-tokens-page.php';
 require_once __DIR__ . '/admin/class-deploy-page.php';
+require_once __DIR__ . '/admin/class-batch-page.php';
 require_once __DIR__ . '/admin/class-audit-page.php';
 
 // Components delivered by other work streams; loaded when present so the
@@ -129,6 +130,7 @@ function init(): void {
 	}
 	if (is_source() && \is_admin()) {
 		Deploy_Page::init();
+		Batch_Page::init();
 	}
 	// App pages/posts collections and site templates are content: let the page pipeline carry them on both roles.
 	$content_types = function (array $types) {
