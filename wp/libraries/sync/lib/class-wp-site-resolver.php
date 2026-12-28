@@ -219,8 +219,21 @@ class WP_Site_Resolver implements Site_Resolver {
 	}
 
 	public function post_permalink(int $post_id): ?string {
-		$url = \get_permalink($post_id);
+		$url = Receiver::is_reserved($post_id) ? $this->published_permalink(\get_post($post_id)) : \get_permalink($post_id);
 		return $url ? $url : null;
+	}
+
+	/**
+	 * The link a post has once published. Unpublished posts have ?page_id= links, so
+	 * ask for the link of a published copy. The copy must stay 'raw': with any other
+	 * filter get_page_link() reloads the post from the database.
+	 */
+	private function published_permalink(\WP_Post $post): string {
+		$post = clone $post;
+		$post->post_status = 'publish';
+		$post->post_name   = $post->post_name !== '' ? $post->post_name : \sanitize_title($post->post_title, (string) $post->ID);
+		$post->filter      = 'raw';
+		return (string) \get_permalink($post);
 	}
 
 	public function post_path(int $post_id): ?string {
@@ -228,13 +241,7 @@ class WP_Site_Resolver implements Site_Resolver {
 		if (!$post) {
 			return null;
 		}
-		// Unpublished posts have ?page_id= links, so ask for the link of a published copy. The copy
-		// must stay 'raw': with any other filter get_page_link() reloads the post from the database.
-		$post = clone $post;
-		$post->post_status = 'publish';
-		$post->post_name   = $post->post_name !== '' ? $post->post_name : \sanitize_title($post->post_title, (string) $post_id);
-		$post->filter      = 'raw';
-		$url  = (string) \get_permalink($post);
+		$url  = $this->published_permalink($post);
 		$home = $this->home_url();
 		if ($url === $home) {
 			return '';

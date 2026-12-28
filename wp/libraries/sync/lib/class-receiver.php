@@ -30,6 +30,15 @@ class Receiver {
 	 */
 	const META_SOURCE_HASH = '_awx_source_hash';
 
+	/**
+	 * Marks an empty draft that holds the place of a page a bulk sync is about to
+	 * write, so pages can link to each other whatever order they arrive in. The
+	 * value is '/' plus the slug that was asked for.
+	 */
+	const META_RESERVED    = '_awx_sync_reserved';
+	const RESERVED_CONTENT = '<!-- Reserved by AWX Sync: the page is filled in when its sync completes. -->';
+	const FEATURE_RESERVE  = 'page_reserve';
+
 	/** @var WP_Site_Resolver */
 	private $site;
 	/** @var Transformer */
@@ -120,7 +129,7 @@ class Receiver {
 			'sync_version'    => AWX_SYNC_VERSION,
 			'protocol'        => AWX_SYNC_PROTOCOL,
 			'registry_hash'   => Reference_Registry::instance()->hash(),
-			'features'        => array(Transformer::FEATURE_LINK_SUFFIX),
+			'features'        => array(Transformer::FEATURE_LINK_SUFFIX, self::FEATURE_RESERVE),
 			'post_types'      => self::allowed_post_types(),
 			'server_time'     => \time(),
 			'home_url'        => \untrailingslashit(\home_url()),
@@ -149,7 +158,9 @@ class Receiver {
 		$p = array('status' => 'missing', 'type_allowed' => !empty($page['type']) && \in_array($page['type'], $allowed, true));
 		if (!empty($page['uuid'])) {
 			$id = $this->site->post_id_by_uuid((string) $page['uuid']);
-			if ($id !== null) {
+			if ($id !== null && self::is_reserved($id)) {
+				$p['reserved'] = true; // an empty placeholder: still to be created
+			} elseif ($id !== null) {
 				$post = \get_post($id);
 				$prod_hash = \hash('sha256', (string) $post->post_content);
 				$last = (string) \get_post_meta($id, Identity::META_CONTENT_HASH, true);
@@ -219,6 +230,9 @@ class Receiver {
 		foreach ((array) ($m['posts'] ?? array()) as $uuid => $info) {
 			$key = \is_array($info) && !empty($info['uuid']) ? $info['uuid'] : (string) $uuid;
 			$id  = $this->site->post_id_by_uuid((string) $key);
+			if ($id !== null && self::is_reserved($id)) {
+				$id = null;
+			}
 			$out['posts'][$key] = array('status' => $id !== null ? 'exists' : 'missing', 'prod_id' => $id);
 			if ($id === null) {
 				$out['warnings'][] = array('code' => 'linked_post_missing', 'message' => 'A linked post (' . ($info['slug'] ?? $key) . ') has no counterpart on the target.');
@@ -340,6 +354,11 @@ class Receiver {
 		}
 
 		$existing = $this->site->post_id_by_uuid($uuid);
+		$reserved = null;
+		if ($existing !== null && self::is_reserved($existing)) {
+			$reserved = $existing; // filled in as if it were created now
+			$existing = null;
+		}
 		if ($existing !== null) {
 			$post = \get_post($existing);
 			$prod_hash = \hash('sha256', (string) $post->post_content);
@@ -374,7 +393,7 @@ class Receiver {
 			}
 		}
 
-		$result = Service_User::run(function ($service_uid) use ($payload, $uuid, $type, $status, $existing, $res, $thumb, $parent, $terms_catalog, &$warnings) {
+		$result = Service_User::run(function ($service_uid) use ($payload, $uuid, $type, $status, $existing, $reserved, $res, $thumb, $parent, $terms_catalog, &$warnings) {
 			$postarr = array(
 				'post_type'    => $existing !== null ? \get_post($existing)->post_type : $type,
 				'post_content' => $res->content,
@@ -393,7 +412,15 @@ class Receiver {
 				$postarr['post_parent'] = $parent;
 				$author = !empty($payload['author_login']) ? \get_user_by('login', (string) $payload['author_login']) : null;
 				$postarr['post_author'] = $author ? (int) $author->ID : (int) $service_uid;
-				$id = \wp_insert_post(\wp_slash($postarr), true);
+				if ($reserved !== null) {
+					$postarr['ID'] = $reserved;
+					if (\get_post_meta($reserved, self::META_RESERVED, true) === '/' . $postarr['post_name']) {
+						unset($postarr['post_name']); // pages already written link to the reserved address
+					}
+					$id = \wp_update_post(\wp_slash($postarr), true);
+				} else {
+					$id = \wp_insert_post(\wp_slash($postarr), true);
+				}
 				if (!\is_wp_error($id) && !empty($payload['template'])) {
 					\update_post_meta($id, '_wp_page_template', (string) $payload['template']);
 				}
@@ -402,6 +429,7 @@ class Receiver {
 				throw new Sync_Http_Exception('write_failed', $id->get_error_message(), 500, array(), true);
 			}
 			\update_post_meta($id, Identity::META_UUID, $uuid);
+			\delete_post_meta($id, self::META_RESERVED);
 			self::stamp_hashes((int) $id, (string) $payload['hash']);
 
 			if ($thumb !== null) {
@@ -468,6 +496,98 @@ class Receiver {
 				'completed_at'     => \current_time('mysql', true),
 			));
 		}
+		return $result;
+	}
+
+	/* ================================================================== */
+	/* Placeholders for a bulk sync                                        */
+	/* ================================================================== */
+
+	/** True while a post is an untouched placeholder; one edited here counts as a normal page. */
+	public static function is_reserved(int $post_id): bool {
+		if ((string) \get_post_meta($post_id, self::META_RESERVED, true) === '') {
+			return false;
+		}
+		$post = \get_post($post_id);
+		return $post && $post->post_status === 'draft' && \trim((string) $post->post_content) === self::RESERVED_CONTENT;
+	}
+
+	/**
+	 * Create empty drafts for pages about to be synced. Parents must come before
+	 * their children.
+	 *
+	 * @param array $payload pages: [ {uuid,type,slug,title,parent_uuid} ]
+	 * @return array pages: uuid => {id, status: exists|reserved|failed, message?}
+	 */
+	public function reserve_pages(array $payload, string $run_id, string $step_id): array {
+		$replay = Step_Store::replay($run_id, $step_id);
+		if ($replay !== null) {
+			return $replay + array('replayed' => true);
+		}
+		$out = Service_User::run(function () use ($payload) {
+			$out = array();
+			foreach ((array) ($payload['pages'] ?? array()) as $p) {
+				$uuid = (string) ($p['uuid'] ?? '');
+				$type = (string) ($p['type'] ?? '');
+				if (!\preg_match('/^' . Transformer::UUID_RE . '$/', $uuid)) {
+					throw new Sync_Http_Exception('invalid_payload', 'Every page needs a UUID.', 400);
+				}
+				if (!\in_array($type, self::allowed_post_types(), true)) {
+					$out[$uuid] = array('id' => null, 'status' => 'failed', 'message' => "Post type {$type} is not accepted by this site.");
+					continue;
+				}
+				// Not through the resolver: it remembers "not found" for the rest of the request.
+				$id = (new WP_Site_Resolver(false))->post_id_by_uuid($uuid);
+				if ($id !== null && !self::is_reserved($id)) {
+					$out[$uuid] = array('id' => $id, 'status' => 'exists');
+					continue;
+				}
+				$title  = (string) ($p['title'] ?? '');
+				$asked  = (string) ($p['slug'] ?? '');
+				$parent = !empty($p['parent_uuid']) ? (int) ((new WP_Site_Resolver(false))->post_id_by_uuid((string) $p['parent_uuid']) ?? 0) : 0;
+				$slug   = $asked !== '' ? $asked : \sanitize_title($title, $uuid);
+				$now    = \current_time('mysql', true);
+				$postarr = array(
+					'post_type'     => $type,
+					'post_status'   => 'draft',
+					'post_title'    => $title,
+					'post_content'  => self::RESERVED_CONTENT,
+					// WordPress only makes slugs unique on publish; links need the final one now.
+					'post_name'     => \wp_unique_post_slug($slug, (int) $id, 'publish', $type, $parent),
+					'post_parent'   => $parent,
+					'post_date_gmt' => $now,
+					'post_date'     => \get_date_from_gmt($now),
+					'meta_input'    => array(Identity::META_UUID => $uuid, self::META_RESERVED => '/' . $asked),
+				);
+				if ($id !== null) {
+					$postarr['ID'] = $id;
+				}
+				$new = $id !== null ? \wp_update_post(\wp_slash($postarr), true) : \wp_insert_post(\wp_slash($postarr), true);
+				$out[$uuid] = \is_wp_error($new)
+					? array('id' => null, 'status' => 'failed', 'message' => $new->get_error_message())
+					: array('id' => (int) $new, 'status' => 'reserved');
+			}
+			return $out;
+		});
+		$result = array('pages' => $out);
+		Step_Store::record($run_id, $step_id, 'reserve', null, 'done', $result);
+		return $result;
+	}
+
+	/** Delete placeholders that were never filled in. Anything else is left alone. */
+	public function release_pages(array $payload, string $run_id, string $step_id): array {
+		$deleted = Service_User::run(function () use ($payload) {
+			$deleted = array();
+			foreach ((array) ($payload['uuids'] ?? array()) as $uuid) {
+				$id = $this->site->post_id_by_uuid((string) $uuid);
+				if ($id !== null && self::is_reserved($id) && \wp_delete_post($id, true)) {
+					$deleted[] = (string) $uuid;
+				}
+			}
+			return $deleted;
+		});
+		$result = array('deleted' => $deleted);
+		Step_Store::record($run_id, $step_id, 'release', null, 'done', $result);
 		return $result;
 	}
 

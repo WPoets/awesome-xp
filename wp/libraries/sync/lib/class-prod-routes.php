@@ -61,6 +61,22 @@ class Prod_Routes {
 				return (new Receiver())->write_page(self::params($r), $run, $step);
 			}),
 		));
+		\register_rest_route(self::NS, '/pages/reserve', array(
+			'methods'             => 'POST',
+			'permission_callback' => $auth,
+			'callback'            => self::wrap('pages/reserve', function (\WP_REST_Request $r) {
+				list($run, $step) = self::ids($r);
+				return (new Receiver())->reserve_pages(self::params($r), $run, $step);
+			}),
+		));
+		\register_rest_route(self::NS, '/pages/release', array(
+			'methods'             => 'POST',
+			'permission_callback' => $auth,
+			'callback'            => self::wrap('pages/release', function (\WP_REST_Request $r) {
+				list($run, $step) = self::ids($r);
+				return (new Receiver())->release_pages(self::params($r), $run, $step);
+			}),
+		));
 		\register_rest_route(self::NS, '/media/pull', array(
 			'methods'             => 'POST',
 			'permission_callback' => $auth,

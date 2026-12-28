@@ -61,6 +61,11 @@ class Planner {
 		} elseif ($exists && ($pp['last_synced_hash'] ?? null) === null) {
 			$warnings[] = array('code' => 'no_sync_history', 'message' => 'The target page was paired manually and has never been synced; its current content will be replaced (a revision is kept).');
 		}
+		$parent = (string) ($page['parent_uuid'] ?? '');
+		if ($has_page && !$exists && $parent !== '' && ($plan['posts'][$parent]['status'] ?? '') === 'missing') {
+			$name = (string) ($manifest['parent']['title'] ?? '');
+			$warnings[] = array('code' => 'parent_missing', 'post_uuid' => $parent, 'message' => 'The parent page' . ($name !== '' ? " \"{$name}\"" : '') . ' is not on the target; this page will be created at the top level.');
+		}
 		if (empty($handshake['unfiltered_html'])) {
 			$warnings[] = array('code' => 'kses_active', 'message' => 'The target strips unfiltered HTML (DISALLOW_UNFILTERED_HTML); inline styles, iframes and SVG in the content may be removed.');
 		}
@@ -156,7 +161,7 @@ class Planner {
 			} elseif (!isset($p['path'])) {
 				$blockers[] = array('code' => 'linked_post_no_path', 'post_uuid' => (string) $uuid, 'message' => "{$name} is linked but is not on the target, and its URL here has no path that would work there. " . ($is_self ? 'Remove the link, sync, then add it back and sync again.' : 'Sync it first, or remove the link.'));
 			} elseif (!$is_self) {
-				$warnings[] = array('code' => 'linked_post_missing', 'message' => "{$name} is linked but is not on the target; the link will point at /{$p['path']} there and may not work until that page is synced.");
+				$warnings[] = array('code' => 'linked_post_missing', 'post_uuid' => (string) $uuid, 'message' => "{$name} is linked but is not on the target; the link will point at /{$p['path']} there and may not work until that page is synced.");
 			}
 		}
 
@@ -198,7 +203,7 @@ class Planner {
 				$out[$uuid] = (array) $p;
 			}
 		}
-		if (!empty($manifest['self']) && ($plan['page']['status'] ?? 'missing') !== 'exists') {
+		if (!empty($manifest['self']) && ($plan['page']['status'] ?? 'missing') !== 'exists' && empty($plan['page']['reserved'])) {
 			$out[$manifest['self']['uuid']] = $manifest['self'];
 		}
 		return $out;

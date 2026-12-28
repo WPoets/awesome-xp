@@ -220,6 +220,27 @@ $wp_rewrite->set_permalink_structure('');
 assert_true($resolver->post_path($parent) === null, 'plain permalinks have no path that works on another site');
 $wp_rewrite->set_permalink_structure($old_structure);
 
+echo "\n=== Placeholders for a bulk sync ===\n";
+$ru = wp_generate_uuid4();
+$ask = array('run_id' => $run, 'step_id' => wp_generate_uuid4(), 'pages' => array(array('uuid' => $ru, 'type' => 'page', 'slug' => 'awx-reserved-test', 'title' => 'Reserved')));
+list($st) = call('POST', '/pages/reserve', $ask);
+assert_true($st === 401 && Identity::find_by_uuid($ru) === null, 'reserving without a token is refused');
+list($st, $d) = call('POST', '/pages/reserve', $ask, $parts);
+$rid = (int) ($d['pages'][$ru]['id'] ?? 0);
+$created['posts'][] = $rid;
+assert_true($st === 200 && get_post_status($rid) === 'draft' && Identity::get_uuid($rid) === $ru, 'a placeholder is a draft carrying the UUID');
+list($st, $d) = call('POST', '/pages/reserve', $ask, $parts);
+assert_true($st === 200 && (int) $d['pages'][$ru]['id'] === $rid, 'repeating the call creates no second one');
+wp_update_post(array('ID' => $rid, 'post_content' => 'written by hand'));
+$drop = array('run_id' => $run, 'step_id' => wp_generate_uuid4(), 'uuids' => array($ru, Identity::get_uuid($created['posts'][0])));
+list($st, $d) = call('POST', '/pages/release', $drop, $parts);
+assert_true($st === 200 && $d['deleted'] === array() && get_post($rid) && get_post($created['posts'][0]), 'release never deletes a draft someone edited, or any other post');
+wp_update_post(array('ID' => $rid, 'post_content' => aw2\sync\Receiver::RESERVED_CONTENT));
+$drop['step_id'] = wp_generate_uuid4();
+list($st, $d) = call('POST', '/pages/release', $drop, $parts);
+clean_post_cache($rid);
+assert_true($st === 200 && $d['deleted'] === array($ru) && !get_post($rid), 'an untouched one is deleted');
+
 echo "\n=== 6. Audit log ===\n";
 $log = aw2\sync\Audit_Log::recent(50);
 $results = array_unique(array_column($log, 'result'));
