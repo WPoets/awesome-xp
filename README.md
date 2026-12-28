@@ -15,6 +15,18 @@ Initial setup requires configuration in wp-config.php.
 
 ### Changelog 
 
+##### 1.2.5
+* Improved: Bulk sync — select posts, pages or items of any public post type in their list screen, choose the sync bulk action, review what will change and sync them together, with progress, pause, resume and retry. Up to 50 items at a time (filter `awx_sync_batch_limit`).
+* Improved: Sync now carries custom fields, including ACF images, galleries, relationships, taxonomies, users, repeaters and flexible content, and also updates the title, slug, excerpt, date, parent, template, order, comment setting and password of existing posts.
+* Improved: Fields that differ on the target are shown side by side and are replaced only after you confirm them; fields that exist only on the target are kept. Update both sites: an older target does not receive fields.
+* Improved: New filters `awx_sync_field_syncs` (leave a field out of the sync) and `awx_sync_field_types` (declare fields that hold IDs outside ACF).
+* Improved: Sync Audit records a bulk sync as one entry on both sites.
+* Improved: New Ability `awesome/cache-flush` to clear the Awesome caches; a failed cache flush is now reported instead of shown as success.
+* Fixed: Sync failed on pages linking to a page the target does not have, or a new page linking to itself.
+* Fixed: Synced links lost their `?query` and `#fragment`.
+* Fixed: Syncing from the editor missed changes made only in ACF fields.
+* Fixed: Undefined post_type warning when saving with "Update Without Refresh" in the code editor.
+
 ##### 1.2.4
 * Fixed: Export to XML was broken
 
