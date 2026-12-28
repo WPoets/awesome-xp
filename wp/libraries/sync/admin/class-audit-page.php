@@ -204,11 +204,13 @@ class Audit_Page {
 							<option value="">All Types</option>
 							<option value="code" <?php \selected($kind_filter, 'code'); ?>>Code Deploys</option>
 							<option value="page" <?php \selected($kind_filter, 'page'); ?>>Page Syncs</option>
+							<option value="batch" <?php \selected($kind_filter, 'batch'); ?>>Bulk Syncs</option>
 						</select>
 
 						<select name="status">
 							<option value="">All Statuses</option>
 							<option value="success" <?php \selected($status_filter, 'success'); ?>>Success</option>
+							<option value="partial" <?php \selected($status_filter, 'partial'); ?>>Partial</option>
 							<option value="failed" <?php \selected($status_filter, 'failed'); ?>>Failed</option>
 							<option value="running" <?php \selected($status_filter, 'running'); ?>>Running / Pending</option>
 						</select>
@@ -250,7 +252,7 @@ class Audit_Page {
 					$created = !empty($r['created_at']) ? \strtotime($r['created_at'] . ' UTC') : 0;
 					$ago = $created ? \human_time_diff($created, \time()) . ' ago' : '–';
 					$summary = !empty($r['summary']) && \is_array($r['summary']) ? $r['summary'] : array();
-					$by_kind = $summary['by_kind'] ?? array();
+					$by_kind = $summary['by_action'] ?? ($summary['by_kind'] ?? array());
 					$status = $r['status'] ?? 'unknown';
 					$token_id = $r['token_id'] ?? '';
 					$can_revoke = is_target() && !empty($active_tokens[$token_id]);
@@ -308,6 +310,9 @@ class Audit_Page {
 							<span class="awx-status-pill awx-status-<?php echo \esc_attr($status); ?>">
 								<?php echo \esc_html($status); ?>
 							</span>
+							<?php if (!empty($r['error'])) : ?>
+								<br><span class="description" style="font-size:11px;"><?php echo \esc_html($r['error']); ?></span>
+							<?php endif; ?>
 						</td>
 						<td>
 							<strong><?php echo (int) ($r['items_count'] ?? 0); ?> item(s)</strong>
@@ -317,7 +322,7 @@ class Audit_Page {
 							<?php if (!empty($by_kind)) :
 								$kinds_str = array();
 								foreach ($by_kind as $k => $c) {
-									$kinds_str[] = "{$c} {$k}";
+									$kinds_str[] = $c . ' ' . \str_replace('_', ' ', $k);
 								}
 								?>
 								<br><span class="description" style="font-size:11px;"><?php echo \esc_html(\implode(', ', $kinds_str)); ?></span>
@@ -359,8 +364,10 @@ class Audit_Page {
 			.awx-badge { display:inline-block; padding:2px 6px; border-radius:3px; font-size:10px; font-weight:700; letter-spacing:0.5px; }
 			.awx-badge-code { background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; }
 			.awx-badge-page { background:#ccfbf1; color:#0f766e; border:1px solid #99f6e4; }
+			.awx-badge-batch { background:#ede9fe; color:#5b21b6; border:1px solid #ddd6fe; }
 			.awx-status-pill { display:inline-block; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:600; text-transform:capitalize; }
 			.awx-status-success { background:#dcfce7; color:#15803d; }
+			.awx-status-partial { background:#fef3c7; color:#92400e; }
 			.awx-status-failed { background:#fee2e2; color:#b91c1c; }
 			.awx-status-running { background:#fef3c7; color:#b45309; }
 			.awx-status-unknown_pending_reconcile { background:#ffedd5; color:#c2410c; }
@@ -370,11 +377,19 @@ class Audit_Page {
 			.awx-action-created { color:#15803d; font-weight:600; }
 			.awx-action-updated { color:#0369a1; font-weight:600; }
 			.awx-action-unchanged { color:#6b7280; }
+			.awx-action-skipped, .awx-action-not_synced { color:#92400e; }
+			.awx-action-failed { color:#b91c1c; font-weight:600; }
 			.awx-action-deleted { color:#b91c1c; }
 		</style>
 
 		<script>
 		document.addEventListener('DOMContentLoaded', function() {
+			// Titles and notes come from the other site.
+			function esc(v) {
+				var d = document.createElement('div');
+				d.textContent = v === undefined || v === null ? '' : String(v);
+				return d.innerHTML.replace(/"/g, '&quot;');
+			}
 			var buttons = document.querySelectorAll('.awx-details-toggle');
 			buttons.forEach(function(btn) {
 				btn.addEventListener('click', function() {
@@ -412,19 +427,21 @@ class Audit_Page {
 							return;
 						}
 						var items = r.items || [];
+						var notes = items.some(function(item) { return item.note; });
 						var html = '<div style="margin-bottom:8px;"><strong>Itemized Manifest (' + items.length + ' items)</strong>:</div>';
 						if (!items.length) {
 							html += '<p class="description">No itemized details recorded for this release.</p>';
 						} else {
 							html += '<div style="margin-bottom:8px;"><input type="text" placeholder="Filter items by key or title…" class="regular-text awx-item-filter" style="width:300px;font-size:12px;"></div>';
-							html += '<div style="max-height:360px;overflow-y:auto;"><table class="awx-items-table"><thead><tr><th>Key</th><th>Kind</th><th>Title / Slug</th><th>Action</th></tr></thead><tbody>';
+							html += '<div style="max-height:360px;overflow-y:auto;"><table class="awx-items-table"><thead><tr><th>Key</th><th>Kind</th><th>Title / Slug</th><th>Action</th>' + (notes ? '<th>Note</th>' : '') + '</tr></thead><tbody>';
 							items.forEach(function(item) {
 								var act = item.action || 'updated';
-								html += '<tr class="awx-item-row" data-search="' + (item.key + ' ' + (item.title || '') + ' ' + (item.kind || '')).toLowerCase() + '">';
-								html += '<td><code>' + (item.key || '–') + '</code></td>';
-								html += '<td><span class="awx-badge awx-badge-code">' + (item.kind || 'item') + '</span></td>';
-								html += '<td>' + (item.title || item.slug || '–') + '</td>';
-								html += '<td><span class="awx-action-' + act + '">' + act + '</span></td>';
+								html += '<tr class="awx-item-row" data-search="' + esc((item.key + ' ' + (item.title || '') + ' ' + (item.kind || '') + ' ' + act).toLowerCase()) + '">';
+								html += '<td><code>' + esc(item.key || '–') + '</code></td>';
+								html += '<td><span class="awx-badge awx-badge-code">' + esc(item.kind || 'item') + '</span></td>';
+								html += '<td>' + esc(item.title || item.slug || '–') + '</td>';
+								html += '<td><span class="awx-action-' + esc(act) + '">' + esc(act.replace(/_/g, ' ')) + '</span></td>';
+								html += notes ? '<td>' + esc(item.note) + '</td>' : '';
 								html += '</tr>';
 							});
 							html += '</tbody></table></div>';
@@ -445,7 +462,7 @@ class Audit_Page {
 						}
 					})
 					.catch(function(err) {
-						drawerContent.innerHTML = '<p class="error">Error loading release: ' + err.message + '</p>';
+						drawerContent.innerHTML = '<p class="error">Error loading release: ' + esc(err.message) + '</p>';
 					});
 				});
 			});

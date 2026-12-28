@@ -177,6 +177,47 @@ class Release_Store {
 	}
 
 	/**
+	 * Create or continue the one release of a bulk sync. Pages known to be
+	 * written stay in the record, whatever is reported about them later.
+	 *
+	 * @param array $data     fields as for record(); a status other than 'running' completes the release
+	 * @param array $items    [{key,kind,title,action,post_id,note?}]
+	 * @param bool  $complete $items is the full list: drop earlier entries that are not in it
+	 * @return bool false when the ID belongs to another kind of release, or saving failed
+	 */
+	public static function record_batch(string $batch_id, array $data, array $items = array(), bool $complete = false): bool {
+		$old = self::get($batch_id, true);
+		if ($old && $old['kind'] !== 'batch') {
+			return false;
+		}
+		$merged = \array_column($items, null, 'key');
+		$before = array();
+		foreach ((array) ($old['items'] ?? array()) as $it) {
+			if (\in_array($it['action'] ?? '', array('created', 'updated'), true)) {
+				$merged[$it['key']] = $it;
+			} elseif (!$complete) {
+				$before[$it['key']] = $it;
+			}
+		}
+		$merged += $before;
+		$data['release_id'] = $batch_id;
+		$data['kind']       = 'batch';
+		$data['items']      = \array_values($merged);
+		$data['summary']    = array(
+			'total'       => \count($merged),
+			'items_count' => \count($merged),
+			'by_kind'     => array('page' => \count($merged)),
+			'by_action'   => \array_count_values(\array_column($merged, 'action')),
+		);
+		// A retry can come days later; the duration stays that of the first attempt.
+		if (($data['status'] ?? 'running') !== 'running' && empty($old['completed_at'])) {
+			$data['completed_at']     = \current_time('mysql', true);
+			$data['duration_seconds'] = $old ? \max(0, \time() - \strtotime($old['created_at'] . ' UTC')) : 0;
+		}
+		return self::record($data);
+	}
+
+	/**
 	 * Retrieve a single release row with its items decoded.
 	 */
 	public static function get(string $release_id, bool $include_items = true): ?array {
