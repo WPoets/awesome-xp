@@ -23,6 +23,9 @@ class Batch_Orchestrator extends Orchestrator {
 	/** Item states that end an item's part in the batch without a problem. */
 	const SETTLED = array('done', 'unchanged', 'skipped');
 
+	/** @var array|null the batch whose page is being written, when the target keeps one audit entry per batch */
+	private $audited = null;
+
 	/** @var array|null results of files and blocks already sent, while a step runs */
 	private $shared = null;
 
@@ -199,7 +202,9 @@ class Batch_Orchestrator extends Orchestrator {
 			}
 			$plan['order'] = \array_values(\array_filter($plan['order'], function ($id) use ($queue) { return isset($queue[$id]); }));
 			Manifest_Store::update($batch_id, array('plan' => $plan, 'status' => 'running'));
-			if (empty($queue)) {
+			if ($queue) {
+				Release_Store::record_batch($batch_id, $this->release_info() + array('label' => $batch['label'], 'target_url' => $batch['target_url'], 'status' => 'running', 'error' => ''));
+			} else {
 				$this->finish_batch($batch_id);
 			}
 			return $this->batch_view($batch_id);
@@ -238,6 +243,7 @@ class Batch_Orchestrator extends Orchestrator {
 				}
 				// Every other page would fail the same way: stop here, retry() picks up the rest.
 				Manifest_Store::update($batch_id, array('status' => 'failed', 'error' => $e->code_slug . ': ' . $e->getMessage()));
+				$this->audit_batch($batch, $e->getMessage(), false);
 			}
 			return $this->batch_view($batch_id);
 		});
@@ -280,6 +286,7 @@ class Batch_Orchestrator extends Orchestrator {
 				$this->start_item($batch, $r, $items);
 				$this->save_item($batch_id, $item, 'running', $r, null);
 			}
+			$this->audited = $this->has_feature($batch, Receiver::FEATURE_BATCH_AUDIT) ? $batch : null;
 			$this->shared = (array) $batch['plan']['shared'];
 			$before = \count($this->shared);
 			$view   = $this->step($run_id);
@@ -296,6 +303,7 @@ class Batch_Orchestrator extends Orchestrator {
 			return;
 		} finally {
 			$this->shared = null;
+			$this->audited = null;
 		}
 
 		$r['progress'] = $view['progress'];
@@ -303,6 +311,7 @@ class Batch_Orchestrator extends Orchestrator {
 			$last = (array) $view['last_sync'];
 			$r['permalink'] = $last['permalink'] ?? null;
 			$r['target_id'] = $last['target_id'] ?? null;
+			$r['created'] = !empty($view['step']['result']['created']);
 			$r['result_warnings'] = (array) ($view['step']['result']['warnings'] ?? array());
 			$this->save_item($batch_id, $item, 'done', $r, null);
 		} elseif ($view['status'] === 'failed') {
@@ -390,7 +399,67 @@ class Batch_Orchestrator extends Orchestrator {
 			$done += $it['status'] === 'done' ? 1 : 0;
 			$bad  += \in_array($it['status'], self::SETTLED, true) ? 0 : 1;
 		}
-		Manifest_Store::update($batch_id, array('status' => !$bad ? 'done' : ($done ? 'partial' : 'failed'), 'error' => null));
+		Manifest_Store::update($batch_id, array(
+			'status' => !$bad ? 'done' : ($done ? 'partial' : 'failed'),
+			'error'  => $this->audit_batch($this->load_batch($batch_id)),
+		));
+	}
+
+	/* ================================================================== */
+	/* Audit: one release per batch on both sites                          */
+	/* ================================================================== */
+
+	/** Pages of a batch are items of its release, not releases of their own. */
+	protected function audit_page(array $run, array $result): void {
+	}
+
+	protected function release_info(): array {
+		return parent::release_info() + ($this->audited ? array('batch_id' => $this->audited['run_id'], 'label' => $this->audited['label']) : array());
+	}
+
+	/**
+	 * Write the outcome of every page to the release, here and on the target.
+	 * Does nothing for a batch that never wrote anything.
+	 *
+	 * @return string|null what went wrong; it never fails the batch
+	 */
+	private function audit_batch(array $batch, string $error = '', bool $tell_target = true): ?string {
+		$batch_id = $batch['run_id'];
+		if (!Release_Store::get($batch_id, false)) {
+			return null;
+		}
+		$actions = array('unchanged' => 'unchanged', 'skipped' => 'skipped', 'failed' => 'failed', 'error' => 'failed', 'blocked' => 'failed');
+		$items = array();
+		$done = $bad = 0;
+		foreach (Step_Store::for_run($batch_id) as $it) {
+			$r = (array) $it['response'];
+			if (($r['error_code'] ?? '') === 'excluded' && $it['status'] === 'skipped') {
+				continue;
+			}
+			$done += $it['status'] === 'done' ? 1 : 0;
+			$bad  += \in_array($it['status'], self::SETTLED, true) ? 0 : 1;
+			$items[] = array(
+				'key'     => 'page:' . ($r['uuid'] ?? '#' . $r['post_id']),
+				'kind'    => 'page',
+				'title'   => (string) $r['title'],
+				'action'  => $it['status'] === 'done' ? (!empty($r['created']) ? 'created' : 'updated') : ($actions[$it['status']] ?? 'not_synced'),
+				'post_id' => (int) ($r['target_id'] ?? 0),
+				'note'    => (string) ($it['error'] ?: ($r['plan_blockers'][0]['message'] ?? '')),
+			);
+		}
+		$outcome = array('status' => !$bad ? 'success' : ($done ? 'partial' : 'failed'), 'error' => $error);
+		Release_Store::record_batch($batch_id, $outcome, $items, true);
+
+		if (!$tell_target || !$this->has_feature($batch, Receiver::FEATURE_BATCH_AUDIT)) {
+			return null;
+		}
+		$res = $this->client->post('/batches/finish', array(
+			'run_id'  => $batch_id,
+			'step_id' => \wp_generate_uuid4(),
+			'release' => parent::release_info() + array('label' => $batch['label']) + $outcome,
+			'items'   => $items,
+		));
+		return \is_wp_error($res) ? 'The audit entry on the target could not be completed: ' . $res->get_error_message() : null;
 	}
 
 	/* ================================================================== */
@@ -465,7 +534,8 @@ class Batch_Orchestrator extends Orchestrator {
 				$this->close_run($it);
 				$this->save_item($batch_id, $it, 'cancelled', (array) $it['response'], null);
 			}
-			Manifest_Store::update($batch_id, array('status' => 'cancelled', 'error' => $warning));
+			$audit = $this->audit_batch($batch, 'Cancelled.', $warning === null);
+			Manifest_Store::update($batch_id, array('status' => 'cancelled', 'error' => $warning ?? $audit));
 			return $this->batch_view($batch_id);
 		});
 	}
@@ -568,7 +638,11 @@ class Batch_Orchestrator extends Orchestrator {
 	}
 
 	private function can_reserve(array $batch): bool {
-		return \in_array(Receiver::FEATURE_RESERVE, (array) ($batch['manifest']['handshake']['features'] ?? array()), true);
+		return $this->has_feature($batch, Receiver::FEATURE_RESERVE);
+	}
+
+	private function has_feature(array $batch, string $feature): bool {
+		return \in_array($feature, (array) ($batch['manifest']['handshake']['features'] ?? array()), true);
 	}
 
 	private function assert_can_edit(int $post_id): void {

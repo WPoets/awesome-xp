@@ -110,6 +110,7 @@ add_filter('pre_http_request', function ($x, $args, $url) {
 				case 'blocks': $d = $r->write_block($b, $b['run_id'], $b['step_id']); break;
 				case 'pages/reserve': $d = $r->reserve_pages($b, $b['run_id'], $b['step_id']); break;
 				case 'pages/release': $d = $r->release_pages($b, $b['run_id'], $b['step_id']); break;
+				case 'batches/finish': $d = $r->finish_batch($b, $b['run_id']); break;
 				case 'media':
 					$id = wp_insert_attachment(array('post_title' => $b['media']['title'], 'post_mime_type' => $b['media']['mime']), '2026/01/' . $b['media']['file']);
 					wp_update_attachment_metadata($id, array('width' => 1, 'height' => 1, 'file' => $b['media']['file']));
@@ -141,6 +142,15 @@ function there(int $source_id): ?WP_Post { $u = Identity::get_uuid($source_id); 
 function sent(string $route): int { global $requests; return count(array_filter($requests, function ($r) use ($route) { return $r[0] === $route; })); }
 function drafts(): int { return on_target(function () { global $wpdb; return (int) $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID WHERE m.meta_key = '" . Receiver::META_RESERVED . "'"); }); }
 
+function release(string $id): ?array { return aw2\sync\Release_Store::get($id); }
+/** "status: action,action" of the entry on both sites, which must agree. */
+function audit(array $b): string {
+	$one = function () use ($b) { $x = release($b['batch_id']); return $x ? $x['status'] . ': ' . implode(',', array_column($x['items'], 'action')) : 'none'; };
+	$here = $one(); $there = on_target($one);
+	return $here === $there ? $here : "source [{$here}] target [{$there}]";
+}
+function releases(): int { global $wpdb; return (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . Schema::table('releases')); }
+
 echo "=== Pages that refer to each other ===\n";
 $a = add('Alpha'); $b = add('Beta', a('/alpha/'));
 $p = add('Parent'); $k = add('Kid', '', array('post_parent' => $p));
@@ -158,8 +168,14 @@ assert_true(strpos($ta->post_content, '"id":' . $tb->ID) !== false && strpos($tb
 assert_true($tb->post_name === 'beta-2' && strpos($ta->post_content, TGT . '/beta-2/') !== false, 'a link uses the address the page really gets when its slug is taken');
 assert_true(strpos($ta->post_content, TGT . '/parent/kid/#top') !== false && (int) $tk->post_parent === $tp->ID, 'child page sits under its parent and links to it are right');
 assert_true($ta->post_status === 'publish' && $ta->post_title === 'Alpha' && drafts() === 0, 'placeholders became real pages');
+assert_true(audit($r) === 'success: created,created,created,created' && releases() === 1 && on_target('releases') === 1, 'one audit entry on each site: ' . audit($r));
+$x = on_target(function () use ($r) { return release($r['batch_id']); });
+$me = wp_get_current_user();
+assert_true($x['kind'] === 'batch' && $x['label'] === '4 pages' && $x['source_url'] === SRC && $x['target_url'] === TGT && $x['author_name'] === $me->display_name && $x['author_email'] === $me->user_email && $x['completed_at'], 'the target knows who synced, and from where');
+assert_true($x['items'][0]['post_id'] > 0 && get_class($ta) && in_array($ta->ID, array_column($x['items'], 'post_id'), true), 'items carry the target IDs');
 $n = sent('pages');
 $r = batch(array($a, $b, $k, $p));
+assert_true(audit($r) === 'none', 'a batch that writes nothing leaves no entry');
 assert_true($r['status'] === 'done' && states($r) === 'unchanged,unchanged,unchanged,unchanged' && sent('pages') === $n, 'a second run has nothing to do');
 
 echo "\n=== Shared files and blocks ===\n";
@@ -198,10 +214,15 @@ $r = batch(array($f1, $f2, $f3, $f4));
 assert_true($r['status'] === 'partial' && states($r) === 'failed,done,failed,done', 'the others go on: ' . states($r));
 assert_true($r['items'][2]['error']['code'] === 'dependency_failed' && strpos($r['items'][2]['error']['message'], 'Fail One') !== false, 'the page that needs it by ID names it');
 assert_true($r['summary']['drafts_left'] === array('Fail One') && there($f1)->post_status === 'draft', 'its placeholder stays a hidden draft');
+assert_true(on_target(function () use ($r) { return release($r['batch_id'])['status']; }) === 'partial' && release($r['batch_id'])['summary']['by_action'] == array('failed' => 2, 'created' => 2), 'audit entry is partial');
+$x = on_target(function () use ($r) { return array_column(release($r['batch_id'])['items'], 'note', 'title'); });
+assert_true($x['Fail One'] !== '' && strpos($x['Fail Three'], 'Fail One') !== false, 'the target keeps why pages failed');
 $fail = null;
 $n = sent('pages');
 $r = run(prepare(ok('sync-batch-retry', array('batch_id' => $r['batch_id']))));
 assert_true($r['status'] === 'done' && sent('pages') - $n === 2 && there($f1)->post_status === 'publish' && drafts() === 0, 'retry writes only the two failed pages');
+$x = on_target(function () use ($r) { return release($r['batch_id']); });
+assert_true($x['status'] === 'success' && $x['summary']['by_action'] == array('created' => 4) && release($r['batch_id'])['summary']['by_action'] == array('created' => 4), 'retry completes the same entry');
 assert_true(strpos(there($f2)->post_content, TGT . '/fail-one/"') !== false, 'the page written earlier already links to the right address');
 
 echo "\n=== Cancel ===\n";
@@ -211,6 +232,7 @@ $r = ok('sync-batch-confirm', array('batch_id' => $r['batch_id']));
 $r = ok('sync-batch-step', array('batch_id' => $r['batch_id']));
 assert_true(drafts() === 2, 'placeholders exist');
 $r = ok('sync-batch-cancel', array('batch_id' => $r['batch_id']));
+assert_true(audit($r) === 'failed: not_synced,not_synced,not_synced' && release($r['batch_id'])['error'] === 'Cancelled.', 'a cancelled batch is closed in the audit: ' . audit($r));
 assert_true($r['status'] === 'cancelled' && drafts() === 0 && there($c2) === null, 'cancel removes unused placeholders');
 assert_true(Manifest_Store::open_for_post($c1) === null, 'the editor is not offered a run to resume');
 $uf = Identity::get_uuid($c2);
@@ -223,6 +245,8 @@ $x = ok('sync-analyze', array('post_id' => $c2)); $x = ok('sync-plan', array('ru
 assert_true($x['plan']['summary']['page_action'] === 'create', 'a single sync sees it as a page to create');
 ok('sync-confirm', array('run_id' => $x['run_id']));
 do { $x = ok('sync-step', array('run_id' => $x['run_id'])); } while ($x['status'] === 'running');
+$y = on_target(function () use ($x) { return release($x['run_id']); });
+assert_true($y['kind'] === 'page' && $y['source_url'] === SRC && $y['author_name'] === $me->display_name && $y['items'][0]['action'] === 'created' && release($x['run_id'])['items'][0]['action'] === 'created', 'a single sync has its own entry, with its source site');
 assert_true($x['status'] === 'done' && there($c2)->post_status === 'publish' && drafts() === 0, 'and fills it in');
 
 echo "\n=== Edited on the target ===\n";
@@ -246,9 +270,21 @@ $client->sleeper = function () {}; // same retries, without the waiting
 $engine = new aw2\sync\Batch_Orchestrator($client);
 do { $r = $engine->step_batch($r['batch_id']); } while ($r['status'] === 'running');
 assert_true($r['status'] === 'failed' && strpos((string) $r['error'], 'transport') === 0, 'an unreachable target stops the batch with a clear reason');
+assert_true(release($r['batch_id'])['status'] === 'failed' && release($r['batch_id'])['error'] !== '', 'recorded as failed here');
 $fail = null;
 $r = run(prepare(ok('sync-batch-retry', array('batch_id' => $r['batch_id']))));
 assert_true(there($g2) !== null && $r['status'] === 'partial', 'retry continues when it is back');
+assert_true(audit($r) === 'partial: failed,created' && release($r['batch_id'])['error'] === '', 'and corrects the entry: ' . audit($r));
+$fail = function ($route) { if ($route === 'batches/finish') { return new Sync_Http_Exception('broken', 'nope', 422); } };
+$x1 = add('Audit Broken'); $r = batch(array($x1));
+$fail = null;
+assert_true($r['status'] === 'done' && strpos((string) $r['error'], 'audit entry on the target') !== false && on_target(function () use ($r) { return release($r['batch_id'])['status']; }) === 'running', 'a failing audit call does not fail the batch, but is reported');
+$code = wp_generate_uuid4();
+on_target(function () use ($code) {
+	aw2\sync\Release_Store::record(array('release_id' => $code, 'kind' => 'code', 'label' => 'Deploy', 'status' => 'success'));
+	$d = (new Receiver())->finish_batch(array('release' => array('status' => 'failed', 'label' => 'x'), 'items' => array()), $code);
+	assert_true($d['recorded'] === false && release($code)['label'] === 'Deploy' && release($code)['status'] === 'success', 'a batch cannot overwrite the entry of a code deploy');
+});
 $h = add('Conflict'); batch(array($h)); edit($h, a('/beta/'));
 $r = prepare(ok('sync-batch-create', array('post_ids' => array($h, $g2))));
 ok('sync-analyze', array('post_id' => $h));
@@ -264,6 +300,7 @@ $n = sent('pages/reserve');
 $q1 = add('Old One', by_id(0, '/x/')); $q2 = add('Old Two'); edit($q1, by_id($q2, '/old-two/')); $q3 = add('Old Three', a('/old-one/'));
 $r = batch(array($q1, $q3, $q2));
 assert_true($r['status'] === 'done' && strpos(there($q1)->post_content, '"id":' . there($q2)->ID) !== false, 'one-way references work by order alone: ' . states($r));
+assert_true(release($r['batch_id'])['status'] === 'success' && on_target(function () use ($r) { return release($r['batch_id']) === null && release($r['items'][0]['run_id'])['kind'] === 'page'; }), 'an older target keeps one entry per page');
 $z1 = add('Loop One'); $z2 = add('Loop Two', by_id($z1, '/loop-one/')); edit($z1, by_id($z2, '/loop-two/'));
 $l1 = add('Link One', a('/link-two/')); $l2 = add('Link Two', a('/link-one/'));
 $r = batch(array($z1, $z2, $l1, $l2));

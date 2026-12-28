@@ -38,6 +38,7 @@ class Receiver {
 	const META_RESERVED    = '_awx_sync_reserved';
 	const RESERVED_CONTENT = '<!-- Reserved by AWX Sync: the page is filled in when its sync completes. -->';
 	const FEATURE_RESERVE  = 'page_reserve';
+	const FEATURE_BATCH_AUDIT = 'batch_audit';
 
 	/** @var WP_Site_Resolver */
 	private $site;
@@ -129,7 +130,7 @@ class Receiver {
 			'sync_version'    => AWX_SYNC_VERSION,
 			'protocol'        => AWX_SYNC_PROTOCOL,
 			'registry_hash'   => Reference_Registry::instance()->hash(),
-			'features'        => array(Transformer::FEATURE_LINK_SUFFIX, self::FEATURE_RESERVE),
+			'features'        => array(Transformer::FEATURE_LINK_SUFFIX, self::FEATURE_RESERVE, self::FEATURE_BATCH_AUDIT),
 			'post_types'      => self::allowed_post_types(),
 			'server_time'     => \time(),
 			'home_url'        => \untrailingslashit(\home_url()),
@@ -478,25 +479,79 @@ class Receiver {
 			);
 		});
 		Step_Store::record($run_id, $step_id, 'page', $uuid, 'done', $result);
-		if (\class_exists(__NAMESPACE__ . '\\Release_Store')) {
-			$title = isset($payload['title']) ? (string) $payload['title'] : 'Page';
-			$token_id = isset($_SERVER['HTTP_X_AWX_TOKEN_ID']) ? (string) $_SERVER['HTTP_X_AWX_TOKEN_ID'] : null;
-			Release_Store::record(array(
-				'release_id'       => $run_id,
-				'kind'             => 'page',
-				'label'            => $title,
-				'status'           => 'success',
-				'source_url'       => !empty($source_hosts[0]) ? ('https://' . $source_hosts[0]) : '',
-				'target_url'       => \function_exists('home_url') ? \untrailingslashit(\home_url()) : '',
-				'author_name'      => !empty($payload['author_login']) ? (string) $payload['author_login'] : 'Dev User',
-				'token_id'         => $token_id,
-				'ip'               => Request_Auth::client_ip(),
-				'summary'          => array('total' => 1, 'by_kind' => array('page' => 1)),
-				'items'            => array(array('key' => 'page:' . $uuid, 'kind' => 'page', 'title' => $title, 'action' => !empty($result['created']) ? 'created' : 'updated', 'post_id' => (int) ($result['id'] ?? 0))),
-				'completed_at'     => \current_time('mysql', true),
-			));
-		}
+		$this->audit_page($payload, $run_id, $result);
 		return $result;
+	}
+
+	/* ================================================================== */
+	/* Audit entries                                                       */
+	/* ================================================================== */
+
+	/** Record a written page: in the release of its bulk sync, or as a release of its own. */
+	private function audit_page(array $payload, string $run_id, array $result): void {
+		$info  = (array) ($payload['release'] ?? array());
+		$title = isset($payload['title']) ? (string) $payload['title'] : 'Page';
+		$item  = array('key' => 'page:' . $payload['uuid'], 'kind' => 'page', 'title' => $title, 'action' => !empty($result['created']) ? 'created' : 'updated', 'post_id' => (int) $result['id']);
+		$data  = self::release_fields($payload);
+
+		$batch_id = isset($info['batch_id']) && \is_string($info['batch_id']) ? $info['batch_id'] : '';
+		if ($batch_id !== '' && Release_Store::record_batch($batch_id, array('status' => 'running', 'label' => self::text($info, 'label')) + $data, array($item))) {
+			return;
+		}
+		Release_Store::record($data + array(
+			'release_id'   => $run_id,
+			'kind'         => 'page',
+			'label'        => $title,
+			'status'       => 'success',
+			'summary'      => array('total' => 1, 'by_kind' => array('page' => 1)),
+			'items'        => array($item),
+			'completed_at' => \current_time('mysql', true),
+		));
+	}
+
+	/** The source reports how a bulk sync ended, including the pages that never got here. */
+	public function finish_batch(array $payload, string $batch_id): array {
+		$info   = (array) ($payload['release'] ?? array());
+		$status = self::text($info, 'status');
+		if (!\in_array($status, array('success', 'partial', 'failed'), true)) {
+			throw new Sync_Http_Exception('invalid_payload', 'release.status must be success, partial or failed.', 400);
+		}
+		$items = array();
+		foreach (\array_slice((array) ($payload['items'] ?? array()), 0, 1000) as $it) {
+			$it = (array) $it;
+			$action = self::text($it, 'action');
+			if (self::text($it, 'key') === '') {
+				continue;
+			}
+			$items[] = array(
+				'key'     => \mb_substr(self::text($it, 'key'), 0, 100),
+				'kind'    => 'page',
+				'title'   => \mb_substr(self::text($it, 'title'), 0, 200),
+				'action'  => \in_array($action, array('created', 'updated', 'unchanged', 'skipped', 'failed'), true) ? $action : 'not_synced',
+				'post_id' => (int) ($it['post_id'] ?? 0),
+				'note'    => \mb_substr(self::text($it, 'note'), 0, 500),
+			);
+		}
+		$ok = Release_Store::record_batch($batch_id, self::release_fields($payload) + array('status' => $status, 'label' => self::text($info, 'label'), 'error' => self::text($info, 'error')), $items, true);
+		return array('recorded' => $ok);
+	}
+
+	/** Who and where a write came from. Older sources send only their host names and the page's author. */
+	private static function release_fields(array $payload): array {
+		$info = (array) ($payload['release'] ?? array());
+		$host = ((array) ($payload['source_hosts'] ?? array()))[0] ?? '';
+		return array(
+			'source_url'   => self::text($info, 'source_url') ?: ($host ? 'https://' . $host : ''),
+			'target_url'   => \untrailingslashit(\home_url()),
+			'author_name'  => self::text($info, 'author_name') ?: (self::text($payload, 'author_login') ?: 'Dev User'),
+			'author_email' => self::text($info, 'author_email'),
+			'token_id'     => isset($_SERVER['HTTP_X_AWX_TOKEN_ID']) ? (string) $_SERVER['HTTP_X_AWX_TOKEN_ID'] : null,
+			'ip'           => Request_Auth::client_ip(),
+		);
+	}
+
+	private static function text(array $a, string $key): string {
+		return isset($a[$key]) && \is_scalar($a[$key]) ? (string) $a[$key] : '';
 	}
 
 	/* ================================================================== */

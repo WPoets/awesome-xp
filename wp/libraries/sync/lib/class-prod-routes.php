@@ -77,6 +77,14 @@ class Prod_Routes {
 				return (new Receiver())->release_pages(self::params($r), $run, $step);
 			}),
 		));
+		\register_rest_route(self::NS, '/batches/finish', array(
+			'methods'             => 'POST',
+			'permission_callback' => $auth,
+			'callback'            => self::wrap('batches/finish', function (\WP_REST_Request $r) {
+				list($run) = self::ids($r);
+				return (new Receiver())->finish_batch(self::params($r), $run);
+			}),
+		));
 		\register_rest_route(self::NS, '/media/pull', array(
 			'methods'             => 'POST',
 			'permission_callback' => $auth,

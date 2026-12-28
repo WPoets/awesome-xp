@@ -569,7 +569,7 @@
 						author ? el('span', { className: 'awx-muted' }, author + ' · ') : null,
 						el('span', { className: 'awx-badge' }, r.status),
 						r.items_count !== undefined ? el('span', { className: 'awx-muted' }, ' · ' + r.items_count + ' ' + __('items', 'awesome-xp')) : (r.summary ? el('span', { className: 'awx-muted' }, ' · ' + (by.new || 0) + ' new, ' + (by.changed || 0) + ' changed') : null),
-						r.status === 'failed' || r.status === 'running' ? el(C.Button, { variant: 'link', size: 'small', onClick: function () { ability('awesome/sync-code-status', { run_id: id }).then(function (v) { patch({ view: v, phase: 'progress' }); }).catch(fail); } }, __('open', 'awesome-xp')) : null
+						(r.kind || 'code') === 'code' && (r.status === 'failed' || r.status === 'running') ? el(C.Button, { variant: 'link', size: 'small', onClick: function () { ability('awesome/sync-code-status', { run_id: id }).then(function (v) { patch({ view: v, phase: 'progress' }); }).catch(fail); } }, __('open', 'awesome-xp')) : null
 					);
 				})),
 				el('div', { style: { marginTop: '8px' } },

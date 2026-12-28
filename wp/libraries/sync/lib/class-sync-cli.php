@@ -1078,9 +1078,14 @@ class Sync_CLI_Command extends \WP_CLI_Command
                         'kind'   => $it['kind'] ?? '-',
                         'title'  => $it['title'] ?? ($it['slug'] ?? '-'),
                         'action' => $it['action'] ?? 'updated',
+                        'note'   => $it['note'] ?? '',
                     ];
                 }, $items);
-                \WP_CLI\Utils\format_items($format, $item_rows, ['key', 'kind', 'title', 'action']);
+                $cols = ['key', 'kind', 'title', 'action'];
+                if (array_filter(array_column($item_rows, 'note'))) {
+                    $cols[] = 'note';
+                }
+                \WP_CLI\Utils\format_items($format, $item_rows, $cols);
             }
             return;
         }
