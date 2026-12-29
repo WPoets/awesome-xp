@@ -12,12 +12,10 @@ function set($atts,$content=null,$shortcode = array()){
 	
 	$token=uniqid ($prefix,true);
 
-	$sql="INSERT INTO wp_options ( option_name, option_value, autoload) VALUES ('$token', '$value', 'no');SELECT LAST_INSERT_ID() as ID;";
-    $tags_left=['self'];
-    $rs=\aw2\mysqli\multi([],$sql,['tags_left'=>$tags_left]);
-    $r=$rs['rows'];
-
-	$id=$r[0]['ID'];
+	// Bind the values, and do not use the mysqli services here: they parse the query for shortcodes.
+	if(!\aw2_library::$mysqli)\aw2_library::$mysqli = \aw2_library::new_mysqli();
+	$sql="INSERT INTO wp_options ( option_name, option_value, autoload) VALUES (?, ?, 'no')";
+	$id=\aw2_library::$mysqli->query($sql,[$token,(string)$value])->insertId();
 
 	//$plugin_path=plugin_dir_path( __DIR__ );
 	//require_once( $plugin_path . '/libraries/Hashids/HashGenerator.php' );
@@ -26,9 +24,7 @@ function set($atts,$content=null,$shortcode = array()){
 	$hashids = new \Hashids\Hashids('this is Bingo',10,"abcdefghijklmnopqrstuvwxyz1234567890");
 	$hash = $hashids->encode($id);
 	
-	$sql="update wp_options set option_name='$prefix" . "$hash' where option_id=$id";
-    $tags_left=['cud'];
-    $r=\aw2\mysqli\multi([],$sql,['tags_left'=>$tags_left]);
+	\aw2_library::$mysqli->query("update wp_options set option_name=? where option_id=?",[$prefix . $hash,$id]);
   	
 	$return_value=$hash;	
 	$return_value=\aw2_library::post_actions('all',$return_value,$atts);
@@ -62,10 +58,7 @@ function get($atts,$content=null,$shortcode = array()){
 		$reply = $hashids->decode($hash);
 		if (!empty($reply)) {
 			$id=$reply[0];		
-			$sql="select option_value from wp_options where option_name='$prefix" . "$hash' and option_id=$id";
-			$tags_left=['self'];
-			$rs=\aw2\mysqli\multi([],$sql,['tags_left'=>$tags_left]);
-			$r=$rs['rows']; 
+			$r=\aw2_library::get_results("select option_value from wp_options where option_name=? and option_id=?",[$prefix . $hash,$id]);
 
 			if(count($r)===1){
 				$return_value['value']=$r[0]['option_value'];
