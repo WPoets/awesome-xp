@@ -30,11 +30,30 @@ function notification_log($type, $provider, $data, $log, $notification_object_ty
     if(!isset($tracking['tracking_stage']))$tracking['tracking_stage']='';
     if(!isset($tracking['tracking_set']))$tracking['tracking_set']='';
 
-    $subject = str_replace("'","\"",$data['subject']);
-    $message = str_replace("'","\"",$data['message']);
+    // The values come from outside. Bind them, and do not use mysqli.cud here: it
+    // parses its content for shortcodes, and logged text must only be stored.
+    $row = array(
+        'notification_type' => $type,
+        'notification_provider' => $provider,
+        'notification_to' => $to,
+        'notification_from' => $data['from']['email_id'],
+        'cc' => $data['cc']['email_id'],
+        'bcc' => $data['bcc']['email_id'],
+        'reply_to' => $data['reply_to']['email_id'],
+        'subject' => $data['subject'],
+        'message' => $data['message'],
+        'object_type' => $notification_object_type,
+        'object_id' => $notification_object_id,
+        'tracking_id' => $tracking['tracking_id'],
+        'tracking_status' => $tracking['tracking_status'],
+        'tracking_stage' => $tracking['tracking_stage'],
+        'tracking_set' => $tracking['tracking_set'],
+    );
 
-    $sql= "INSERT INTO `notification_log` (`notification_type`, `notification_provider`, `notification_to`, `notification_from`, `cc`, `bcc`, `reply_to`, `subject`, `message`, `object_type`, `object_id`, `tracking_id`, `tracking_status`, `tracking_stage`, `tracking_set`) VALUES ('".$type."', '".$provider."', '".$to."', '".$data['from']['email_id']."', '".\aw2_library::esc_sql($data['cc']['email_id'])."', '".\aw2_library::esc_sql($data['bcc']['email_id'])."', '".\aw2_library::esc_sql($data['reply_to']['email_id'])."', '".$subject."', '".$message."', '".$notification_object_type."', '".$notification_object_id."', '".$tracking['tracking_id']."', '".$tracking['tracking_status']."', '".$tracking['tracking_stage']."', '".$tracking['tracking_set']."')";
-    $r=\aw2\mysqli\cud([],$sql,array());
+    $sql = "INSERT INTO `notification_log` (`" . implode('`, `', array_keys($row)) . "`) VALUES (" . implode(', ', array_fill(0, count($row), '?')) . ")";
+
+    if(!\aw2_library::$mysqli)\aw2_library::$mysqli = \aw2_library::new_mysqli();
+    \aw2_library::$mysqli->query($sql, array_map('strval', array_values($row)));
 
 }
 

@@ -88,6 +88,11 @@ static function esc_sql($value){
 	return self::$mysqli->real_escape_string($value);
 }
 
+// Text for inside a /* */ comment in a query. Without * the text cannot end the comment.
+static function sql_comment_text($value){
+	return is_scalar($value) ? str_replace('*','',(string)$value) : '';
+}
+
 static function sc_exec_setup_pos(){
 	$sc_exec=&self::get_array_ref('@sc_exec');
 	$temp=$sc_exec;	
@@ -101,11 +106,12 @@ static function sc_exec_restore($restore){
 }
 
 
-static function get_results($sql){
+// Pass request data in $values (one ? per value in $sql), never inside $sql.
+static function get_results($sql,$values=array()){
 	//php8OK
 	
 	if(!self::$mysqli)self::$mysqli = self::new_mysqli();
-	$obj = self::$mysqli->query($sql);
+	$obj = self::$mysqli->query($sql,array_map('strval',$values));
 	$results = $obj->fetchAll("assoc");				
 	return $results;
 }
@@ -2556,8 +2562,8 @@ static function post_exists($slug,$posttype){
 	//php8OK	
 		global $table_prefix;
 		
-		$sql="select ID from ".$table_prefix."posts where post_type='" . $posttype . "' and post_name='".$slug."'";
-		$results =self::get_results($sql);				
+		$sql="select ID from ".$table_prefix."posts where post_type=? and post_name=?";
+		$results =self::get_results($sql,[$posttype,$slug]);				
 
 		if( $results ){
 			return true;
@@ -2595,8 +2601,8 @@ static function get_option($option){
 	//php8OK	
 		global $table_prefix;
 		
-		$sql="SELECT option_value FROM ".$table_prefix."options WHERE option_name = '" . $option . "' LIMIT 1";
-		$results =self::get_results($sql);				
+		$sql="SELECT option_value FROM ".$table_prefix."options WHERE option_name = ? LIMIT 1";
+		$results =self::get_results($sql,[$option]);				
 
 		if( $results ){
 		  return $results;
@@ -4395,8 +4401,8 @@ static function get_post_meta($post_id,$meta_key=null){
 	}
 	
 	if(!$return_value){
-		$sql="select post_id,meta_key,meta_value from  wp_postmeta  where post_id='" . $post_id . "'";
-		$results =self::get_results($sql);				
+		$sql="select post_id,meta_key,meta_value from  wp_postmeta  where post_id=?";
+		$results =self::get_results($sql,[$post_id]);				
 
 
 		$metas=array();

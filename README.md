@@ -15,6 +15,12 @@ Initial setup requires configuration in wp-config.php.
 
 ### Changelog 
 
+##### 1.2.6
+* Security: Stricter handling of values in database queries. This is an important security update; please update all sites.
+* Fixed: App `js` and `css` URLs now answer 404 when the module does not exist or is not published. Publish any draft module that a site loads this way before updating.
+* Fixed: The notification log now stores the subject and message exactly as sent; single quotes are no longer changed to double quotes.
+* Fixed: `hashids.set` failed on values containing quotes.
+
 ##### 1.2.5
 * Improved: Bulk sync — select posts, pages or items of any public post type in their list screen, choose the sync bulk action, review what will change and sync them together, with progress, pause, resume and retry. Up to 50 items at a time (filter `awx_sync_batch_limit`).
 * Improved: Sync now carries custom fields, including ACF images, galleries, relationships, taxonomies, users, repeaters and flexible content, and also updates the title, slug, excerpt, date, parent, template, order, comment setting and password of existing posts.
