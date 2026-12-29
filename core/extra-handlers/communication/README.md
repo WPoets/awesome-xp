@@ -7,6 +7,13 @@ Adds support to Awesome Enterprise for sending emails, SMS, and push notificatio
 
 ### Changelog  
 
+##### 1.1.3
+* Improved: composer/installers 1.x is accepted again, so that projects using it can update.
+
+##### 1.1.2
+* Security: Notification log values are now bound as query parameters. Updating is recommended.
+* Changed: Subject and message are logged exactly as sent. Quotes are kept and shortcodes are not expanded.
+
 ##### 1.1.1
 * Improved: Updated dependencies
 * 

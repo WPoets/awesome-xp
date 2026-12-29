@@ -202,7 +202,7 @@ class S3EncryptionClientV2 extends AbstractCryptoClientV2
             $provider,
             $envelope
         ))->then(
-            function ($encryptedBodyStream) use ($args) {
+            function ($encryptedBodyStream) use ($args): array {
                 $hash = new PhpHash('sha256');
                 $hashingEncryptedBodyStream = new HashingStream(
                     $encryptedBodyStream,
@@ -214,9 +214,7 @@ class S3EncryptionClientV2 extends AbstractCryptoClientV2
         )->then(
             function ($putObjectContents) use ($strategy, $envelope) {
                 list($bodyStream, $args) = $putObjectContents;
-                if ($strategy === null) {
-                    $strategy = self::getDefaultStrategy();
-                }
+                $strategy ??= self::getDefaultStrategy();
 
                 $updatedArgs = $strategy->save($envelope, $args);
                 $updatedArgs['Body'] = $bodyStream;
@@ -232,7 +230,7 @@ class S3EncryptionClientV2 extends AbstractCryptoClientV2
 
     private static function getContentShaDecorator(&$args)
     {
-        return function ($hash) use (&$args) {
+        return function ($hash) use (&$args): void {
             $args['ContentSHA256'] = bin2hex($hash);
         };
     }
@@ -387,12 +385,10 @@ class S3EncryptionClientV2 extends AbstractCryptoClientV2
                     $strategy,
                     $args
                 ) {
-                    if ($strategy === null) {
-                        $strategy = $this->determineGetObjectStrategy(
-                            $result,
-                            $instructionFileSuffix
-                        );
-                    }
+                    $strategy ??= $this->determineGetObjectStrategy(
+                        $result,
+                        $instructionFileSuffix
+                    );
 
                     $envelope = $strategy->load($args + [
                         'Metadata' => $result['Metadata']

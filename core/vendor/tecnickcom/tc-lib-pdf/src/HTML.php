@@ -59,8 +59,8 @@ namespace Com\Tecnick\Pdf;
  * }
  * @phpstan-type THTMLCornerMask array{TL: bool, TR: bool, BR: bool, BL: bool}
  * @phpstan-type THTMLEdgeWidths array{T: float, R: float, B: float, L: float}
- * @phpstan-type THTMLCaptureMark array{0: int, 1: int, 2: int}
- * @phpstan-type THTMLCaptureRange array{0: int, 1: int, 2: int, 3: int, 4: int, 5: int}
+ * @phpstan-type THTMLCaptureMark array{0: int, 1: int, 2: int, 3: int}
+ * @phpstan-type THTMLCaptureRange array{0: int, 1: int, 2: int, 3: int, 4: int, 5: int, 6: int, 7: int}
  * @phpstan-type THTMLInlineBlockRowItem array{
  *     start: int,
  *     end: int,
@@ -1336,6 +1336,25 @@ abstract class HTML extends \Com\Tecnick\Pdf\JavaScript
      * Number of active HTML render passes whose output is discarded.
      */
     protected int $htmlDiscardDepth = 0;
+
+    /**
+     * Number of HTML form fields named automatically (no name attribute).
+     */
+    protected int $htmlFieldCount = 0;
+
+    /**
+     * HTML form field names in use, with the last numeric suffix tried for each name.
+     *
+     * @var array<string, int>
+     */
+    protected array $htmlFieldNames = [];
+
+    /**
+     * PDF field name of each HTML radio group, by group name.
+     *
+     * @var array<string, string>
+     */
+    protected array $htmlRadioNames = [];
 
     /**
      * Encoded names of the named destinations set from HTML id attributes by the

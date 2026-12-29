@@ -120,7 +120,7 @@ class SignatureV4 implements SignatureInterface
     {
         $this->service = $service;
         $this->region = $region;
-        $this->unsigned = isset($options['unsigned-body']) ? $options['unsigned-body'] : false;
+        $this->unsigned = $options['unsigned-body'] ?? false;
         $this->useV4a = isset($options['use_v4a']) && $options['use_v4a'] === true;
     }
 
@@ -140,7 +140,7 @@ class SignatureV4 implements SignatureInterface
         if ($token = $credentials->getSecurityToken()) {
             $parsed['headers']['X-Amz-Security-Token'] = [$token];
         }
-        $service = isset($signingService) ? $signingService : $this->service;
+        $service = $signingService ?? $this->service;
 
         if ($this->useV4a) {
             return $this->signWithV4a($credentials, $request, $service);
@@ -175,7 +175,6 @@ class SignatureV4 implements SignatureInterface
      * Get the headers that were used to pre-sign the request.
      * Used for the X-Amz-SignedHeaders header.
      *
-     * @param array $headers
      * @return array
      */
     private function getPresignHeaders(array $headers)
@@ -334,7 +333,6 @@ class SignatureV4 implements SignatureInterface
     }
 
     /**
-     * @param array  $parsedRequest
      * @param string $payload Hash of the request payload
      * @return array Returns an array of context information
      */
@@ -389,11 +387,11 @@ class SignatureV4 implements SignatureInterface
         });
         foreach ($query as $k => $v) {
             if (!is_array($v)) {
-                $qs .= rawurlencode($k) . '=' . rawurlencode($v !== null ? $v : '') . '&';
+                $qs .= rawurlencode($k) . '=' . rawurlencode($v ?? '') . '&';
             } else {
                 sort($v, SORT_STRING);
                 foreach ($v as $value) {
-                    $qs .= rawurlencode($k) . '=' . rawurlencode($value !== null ? $value : '') . '&';
+                    $qs .= rawurlencode($k) . '=' . rawurlencode($value ?? '') . '&';
                 }
             }
         }
@@ -406,7 +404,7 @@ class SignatureV4 implements SignatureInterface
         if ($dateValue instanceof \DateTimeInterface) {
             $timestamp = $dateValue->getTimestamp();
         } elseif (!is_numeric($dateValue)) {
-            $relativeTimeBase = $relativeTimeBase === null ? time() : $relativeTimeBase;
+            $relativeTimeBase ??= time();
             $timestamp = $this->addElapsedTime($dateValue, $relativeTimeBase)
                 ?? strtotime($dateValue, $relativeTimeBase);
         } else {
@@ -602,10 +600,6 @@ class SignatureV4 implements SignatureInterface
     }
 
     /**
-     * @param CredentialsInterface $credentials
-     * @param RequestInterface $request
-     * @param $signingService
-     * @param SigningConfigAWS|null $signingConfig
      * @return RequestInterface
      */
     protected function signWithV4a(
@@ -615,7 +609,7 @@ class SignatureV4 implements SignatureInterface
         ?SigningConfigAWS $signingConfig = null
     ){
         $this->verifyCRTLoaded();
-        $signingConfig = $signingConfig ?? new SigningConfigAWS([
+        $signingConfig ??= new SigningConfigAWS([
             'algorithm' => SigningAlgorithm::SIGv4_ASYMMETRIC,
             'signature_type' => SignatureType::HTTP_REQUEST_HEADERS,
             'credentials_provider' => $this->createCRTStaticCredentialsProvider($credentials),

@@ -76,9 +76,7 @@ class RetryMiddleware
 
     public static function wrap(ConfigurationInterface $config, array $options): \Closure
     {
-        if (!isset($options['quota_manager'])) {
-            $options['quota_manager'] = new QuotaManager();
-        }
+        $options['quota_manager'] ??= new QuotaManager();
 
         if ($config->getMode() === 'adaptive'
             && !isset($options['rate_limiter'])
@@ -86,7 +84,7 @@ class RetryMiddleware
             $options['rate_limiter'] = new RateLimiter();
         }
 
-        return function (callable $handler) use ($config, $options) {
+        return function (callable $handler) use ($config, $options): static {
             return new static($config, $handler, $options);
         };
     }

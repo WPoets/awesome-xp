@@ -4,6 +4,9 @@
 //require_once('tcpdf/config/lang/eng.php');
 //require_once('tcpdf/tcpdf.php');
 
+// TCPDF 7 has no fonts of its own. Set the path before the TCPDF class is loaded.
+if(!defined('K_PATH_FONTS'))define('K_PATH_FONTS', dirname(__DIR__) . '/fonts/');
+
 class awesome_pdf extends \TCPDF
 {
 	private $pdf_data;

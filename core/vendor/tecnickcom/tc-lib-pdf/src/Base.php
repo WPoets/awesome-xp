@@ -515,6 +515,26 @@ use Com\Tecnick\Unicode\Convert as ObjUniConvert;
  *
  * @phpstan-type TAnnotOpts TAnnotOptsA|TAnnotOptsB|TAnnotOptsC|TAnnotOptsD|TAnnotOptsE
  *
+ * Widget text encrypted at output time with the annotation object number: the /MK
+ * string bytes ('mk': CA, RC and AC) and the button action ('action').
+ *
+ * @phpstan-type TAnnotDeferred array{
+ *        'mk'?: array<string, string>,
+ *        'action'?: string|array<array-key, mixed>,
+ *    }
+ *
+ * Extra annotation entries: the part of the appearance shown in the annotation
+ * rectangle ('apbox': x, y, width and height in user units, origin at the bottom-left
+ * corner of the appearance, written as the appearance /BBox), the deferred widget
+ * text ('deferred') and the template annotation an annotation was placed from
+ * ('src', the same for every copy of it).
+ *
+ * @phpstan-type TAnnotExtra array{
+ *        'apbox'?: array{0: float, 1: float, 2: float, 3: float},
+ *        'deferred'?: TAnnotDeferred,
+ *        'src'?: string,
+ *    }
+ *
  * @phpstan-type TAnnot array{
  *        'n': int,
  *        'x': float,
@@ -523,6 +543,9 @@ use Com\Tecnick\Unicode\Convert as ObjUniConvert;
  *        'h': float,
  *        'txt': string,
  *        'opt': TAnnotOpts,
+ *        'apbox'?: array{0: float, 1: float, 2: float, 3: float},
+ *        'deferred'?: TAnnotDeferred,
+ *        'src'?: string,
  *    }
  *
  * @phpstan-type TGTransparency array{
@@ -551,6 +574,8 @@ use Com\Tecnick\Unicode\Convert as ObjUniConvert;
  *         'h': float,
  *         'pheight': float,
  *         'gheight': float,
+ *         'doctpl'?: bool,
+ *         'dests'?: array<string, array{'x': float, 'y': float}>,
  *     }
  *
  * @phpstan-type TPatternObject array{
@@ -716,7 +741,7 @@ abstract class Base
     /**
      * TCPDF version.
      */
-    protected string $version = '8.93.0';
+    protected string $version = '8.94.0';
 
     /**
      * Encrypt object.
