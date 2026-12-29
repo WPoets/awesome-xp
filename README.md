@@ -15,6 +15,11 @@ Initial setup requires configuration in wp-config.php.
 
 ### Changelog 
 
+##### 1.2.7
+* Security: Request, cookie and server values passed to a shortcode attribute are no longer run through the `x:` and `get:` prefixes. This is an important security update; please update all sites.
+* Fixed: PDF generation failed with "unable to read file: helvetica.json". The fonts are now part of the PDF handler.
+* Improved: Updated dependencies, including Guzzle, PhpSpreadsheet, TCPDF, the AWS SDK and the Google API client.
+
 ##### 1.2.6
 * Security: Stricter handling of values in database queries. This is an important security update; please update all sites.
 * Fixed: App `js` and `css` URLs now answer 404 when the module does not exist or is not published. Publish any draft module that a site loads this way before updating.
