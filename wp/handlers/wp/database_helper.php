@@ -313,10 +313,10 @@ class awesome2_query{
 		
 		$str='/*' . PHP_EOL;
 		$str.='query:get_results' . PHP_EOL;
-		$str.='user:	' . \aw2_library::get('app.user.email') . PHP_EOL;
-		$str.='module:	' . \aw2_library::get('module.slug') . PHP_EOL;
-		$str.='post_type:	' . \aw2_library::get('module.collection.post_type') . PHP_EOL;
-		$str.='template:	' . \aw2_library::get('template.name') . PHP_EOL;
+		$str.='user:	' . \aw2_library::sql_comment_text(\aw2_library::get('app.user.email')) . PHP_EOL;
+		$str.='module:	' . \aw2_library::sql_comment_text(\aw2_library::get('module.slug')) . PHP_EOL;
+		$str.='post_type:	' . \aw2_library::sql_comment_text(\aw2_library::get('module.collection.post_type')) . PHP_EOL;
+		$str.='template:	' . \aw2_library::sql_comment_text(\aw2_library::get('template.name')) . PHP_EOL;
 		$str.='*/' . PHP_EOL;
 
 		$sql=$str . aw2_library::parse_shortcode($this->content);

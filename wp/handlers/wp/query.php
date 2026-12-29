@@ -14,10 +14,10 @@ function meta_query($atts,$content=null,$shortcode = array()){
 		//query trace
 		$str='/*' . PHP_EOL;
 		$str.='query:meta_query' . PHP_EOL;
-		$str.='user:	' . \aw2_library::get('app.user.email') . PHP_EOL;
-		$str.='module:	' . \aw2_library::get('module.slug') . PHP_EOL;
-		$str.='post_type:	' . \aw2_library::get('module.collection.post_type') . PHP_EOL;
-		$str.='template:	' . \aw2_library::get('template.name') . PHP_EOL;
+		$str.='user:	' . \aw2_library::sql_comment_text(\aw2_library::get('app.user.email')) . PHP_EOL;
+		$str.='module:	' . \aw2_library::sql_comment_text(\aw2_library::get('module.slug')) . PHP_EOL;
+		$str.='post_type:	' . \aw2_library::sql_comment_text(\aw2_library::get('module.collection.post_type')) . PHP_EOL;
+		$str.='template:	' . \aw2_library::sql_comment_text(\aw2_library::get('template.name')) . PHP_EOL;
 		$str.='*/' . PHP_EOL;
 		
 		$sql=$dataset['query'];
