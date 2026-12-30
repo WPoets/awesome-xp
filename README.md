@@ -15,6 +15,9 @@ Initial setup requires configuration in wp-config.php.
 
 ### Changelog 
 
+##### 1.2.7.1
+* Fixed: Less.php compatibility issue with PHP 8.5
+
 ##### 1.2.7
 * Security: Request, cookie and server values passed to a shortcode attribute are no longer run through the `x:` and `get:` prefixes. This is an important security update; please update all sites.
 * Fixed: PDF generation failed with "unable to read file: helvetica.json". The fonts are now part of the PDF handler.
