@@ -1,15 +1,20 @@
 <?php
+declare( strict_types = 1 );
+
 /**
  * @private
  * @see less-2.5.3.js#Attribute.prototype
  */
 class Less_Tree_Attribute extends Less_Tree implements Less_Tree_HasValueProperty {
+	/** @var string|Less_Tree */
 	public $key;
+	/** @var null|string */
 	public $op;
+	/** @var null|string|Less_Tree */
 	public $value;
 
 	/**
-	 * @param string $key
+	 * @param string|Less_Tree $key
 	 * @param null|string $op
 	 * @param null|string|Less_Tree $value
 	 */
@@ -32,16 +37,16 @@ class Less_Tree_Attribute extends Less_Tree implements Less_Tree_HasValuePropert
 			$this->value instanceof Less_Tree ? $this->value->compile( $env ) : $this->value );
 	}
 
-	public function genCSS( $output ) {
-		$output->add( $this->toCSS() );
+	public function genCSS( ?Less_Environment $context, $output ) {
+		$output->add( $this->toCSS( $context ) );
 	}
 
-	public function toCSS() {
+	public function toCSS( ?Less_Environment $context = null ) {
 		$value = $this->key;
 
 		if ( $this->op ) {
 			$value .= $this->op;
-			$value .= ( is_object( $this->value ) ? $this->value->toCSS() : $this->value );
+			$value .= ( $this->value instanceof Less_Tree ? $this->value->toCSS( $context ) : $this->value );
 		}
 
 		return '[' . $value . ']';

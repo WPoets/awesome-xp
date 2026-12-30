@@ -1,21 +1,21 @@
 <?php
+declare( strict_types = 1 );
+
 /**
  * @private
  */
 class Less_Tree_Negative extends Less_Tree implements Less_Tree_HasValueProperty {
 
+	/** @var Less_Tree */
 	public $value;
 
 	public function __construct( $node ) {
 		$this->value = $node;
 	}
 
-	/**
-	 * @see Less_Tree::genCSS
-	 */
-	public function genCSS( $output ) {
+	public function genCSS( ?Less_Environment $context, $output ) {
 		$output->add( '-' );
-		$this->value->genCSS( $output );
+		$this->value->genCSS( $context, $output );
 	}
 
 	public function compile( $env ) {

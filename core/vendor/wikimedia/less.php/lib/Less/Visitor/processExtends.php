@@ -1,9 +1,12 @@
 <?php
+declare( strict_types = 1 );
+
 /**
  * @private
  */
 class Less_Visitor_processExtends extends Less_Visitor {
 
+	/** @var Less_Tree_Extend[][] */
 	public $allExtendsStack;
 
 	/**
@@ -106,7 +109,9 @@ class Less_Visitor_processExtends extends Less_Visitor {
 					$selectorTwo = "{unable to calculate}";
 				}
 
-				throw new Less_Exception_Parser( "extend circular reference detected. One of the circular extends is currently:" . $selectorOne . ":extend(" . $selectorTwo . ")" );
+				throw new Less_Exception_Parser(
+					"extend circular reference detected. One of the circular extends is currently:" . $selectorOne . ":extend(" . $selectorTwo . ")"
+				);
 			}
 
 			// now process the new extends on the existing rules so that we can handle a extending b extending c ectending d extending e...
@@ -116,7 +121,7 @@ class Less_Visitor_processExtends extends Less_Visitor {
 		return array_merge( $extendsList, $extendsToAdd );
 	}
 
-	protected function visitRule( $ruleNode, &$visitDeeper ) {
+	protected function visitDeclaration( $declNode, &$visitDeeper ) {
 		$visitDeeper = false;
 	}
 
@@ -133,7 +138,7 @@ class Less_Visitor_processExtends extends Less_Visitor {
 			return;
 		}
 
-		$allExtends	= end( $this->allExtendsStack );
+		$allExtends = end( $this->allExtendsStack );
 		$paths_len = count( $rulesetNode->paths );
 
 		// look at each selector path in the ruleset, find any extend matches and then copy, find and replace
@@ -199,7 +204,12 @@ class Less_Visitor_processExtends extends Less_Visitor {
 
 				// if we allow elements before our match we can add a potential match every time. otherwise only at the first element.
 				if ( $extend->allowBefore || ( $haystackSelectorIndex === 0 && $hackstackElementIndex === 0 ) ) {
-					$potentialMatches[] = [ 'pathIndex' => $haystackSelectorIndex, 'index' => $hackstackElementIndex, 'matched' => 0, 'initialCombinator' => $haystackElement->combinator ];
+					$potentialMatches[] = [
+						'pathIndex' => $haystackSelectorIndex,
+						'index' => $hackstackElementIndex,
+						'matched' => 0,
+						'initialCombinator' => $haystackElement->combinatorVal
+					];
 					$potentialMatches_len++;
 				}
 
@@ -212,7 +222,9 @@ class Less_Visitor_processExtends extends Less_Visitor {
 					if ( $potentialMatch && $potentialMatch['matched'] === $extend->selector->elements_len ) {
 						$potentialMatch['finished'] = true;
 
-						if ( !$extend->allowAfter && ( $hackstackElementIndex + 1 < $haystack_elements_len || $haystackSelectorIndex + 1 < $haystack_path_len ) ) {
+						if ( !$extend->allowAfter &&
+							( $hackstackElementIndex + 1 < $haystack_elements_len || $haystackSelectorIndex + 1 < $haystack_path_len )
+						) {
 							$potentialMatch = null;
 						}
 					}
@@ -275,12 +287,12 @@ class Less_Visitor_processExtends extends Less_Visitor {
 			// selectors add " " onto the first element. When we use & it joins the selectors together, but if we don't
 			// then each selector in haystackSelectorPath has a space before it added in the toCSS phase. so we need to work out
 			// what the resulting combinator will be
-			$targetCombinator = $haystackElement->combinator;
+			$targetCombinator = $haystackElement->combinatorVal;
 			if ( $targetCombinator === '' && $hackstackElementIndex === 0 ) {
 				$targetCombinator = ' ';
 			}
 
-			if ( $needleElements[ $potentialMatch['matched'] ]->combinator !== $targetCombinator ) {
+			if ( $needleElements[ $potentialMatch['matched'] ]->combinatorVal !== $targetCombinator ) {
 				return null;
 			}
 		}
@@ -333,8 +345,11 @@ class Less_Visitor_processExtends extends Less_Visitor {
 
 		for ( $i = 0; $i < $elementValue1->elements_len; $i++ ) {
 
-			if ( $elementValue1->elements[$i]->combinator !== $elementValue2->elements[$i]->combinator ) {
-				if ( $i !== 0 || ( $elementValue1->elements[$i]->combinator || ' ' ) !== ( $elementValue2->elements[$i]->combinator || ' ' ) ) {
+			if ( $elementValue1->elements[$i]->combinatorVal !== $elementValue2->elements[$i]->combinatorVal ) {
+				// TODO: This seems wrong per "||" difference between JS and PHP, because
+				// `( "foo" || " " ) === ( "bar" || " " )` is true in PHP. Perhaps use "?:"
+				// TODO: Figure out impact and add a regression test for it.
+				if ( $i !== 0 || ( $elementValue1->elements[$i]->combinatorVal || ' ' ) !== ( $elementValue2->elements[$i]->combinatorVal || ' ' ) ) {
 					return false;
 				}
 			}
@@ -399,7 +414,10 @@ class Less_Visitor_processExtends extends Less_Visitor {
 
 			if ( $match['pathIndex'] > $currentSelectorPathIndex && $currentSelectorPathElementIndex > 0 ) {
 				$last_path = end( $path );
-				$last_path->elements = array_merge( $last_path->elements, array_slice( $selectorPath[$currentSelectorPathIndex]->elements, $currentSelectorPathElementIndex ) );
+				$last_path->elements = array_merge(
+					$last_path->elements,
+					array_slice( $selectorPath[$currentSelectorPathIndex]->elements, $currentSelectorPathElementIndex )
+				);
 				$currentSelectorPathElementIndex = 0;
 				$currentSelectorPathIndex++;
 			}
@@ -411,9 +429,9 @@ class Less_Visitor_processExtends extends Less_Visitor {
 					// last parameter of array_slice is different than the last parameter of javascript's slice
 					$match['index'] - $currentSelectorPathElementIndex
 				),
-				 [ $firstElement ],
-				 array_slice( $replacementSelector->elements, 1 )
-				);
+				[ $firstElement ],
+				array_slice( $replacementSelector->elements, 1 )
+			);
 
 			if ( $currentSelectorPathIndex === $match['pathIndex'] && $matchIndex > 0 ) {
 				$last_key = count( $path ) - 1;
@@ -433,7 +451,10 @@ class Less_Visitor_processExtends extends Less_Visitor {
 
 		if ( $currentSelectorPathIndex < $selectorPath_len && $currentSelectorPathElementIndex > 0 ) {
 			$last_path = end( $path );
-			$last_path->elements = array_merge( $last_path->elements, array_slice( $selectorPath[$currentSelectorPathIndex]->elements, $currentSelectorPathElementIndex ) );
+			$last_path->elements = array_merge(
+				$last_path->elements,
+				array_slice( $selectorPath[$currentSelectorPathIndex]->elements, $currentSelectorPathElementIndex )
+			);
 			$currentSelectorPathIndex++;
 		}
 
@@ -452,12 +473,12 @@ class Less_Visitor_processExtends extends Less_Visitor {
 		array_pop( $this->allExtendsStack );
 	}
 
-	protected function visitDirective( $directiveNode ) {
-		$newAllExtends = array_merge( $directiveNode->allExtends, end( $this->allExtendsStack ) );
-		$this->allExtendsStack[] = $this->doExtendChaining( $newAllExtends, $directiveNode->allExtends );
+	protected function visitAtRule( $atRuleNode ) {
+		$newAllExtends = array_merge( $atRuleNode->allExtends, end( $this->allExtendsStack ) );
+		$this->allExtendsStack[] = $this->doExtendChaining( $newAllExtends, $atRuleNode->allExtends );
 	}
 
-	protected function visitDirectiveOut() {
+	protected function visitAtRuleOut() {
 		array_pop( $this->allExtendsStack );
 	}
 

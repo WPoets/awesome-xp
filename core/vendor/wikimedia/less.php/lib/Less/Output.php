@@ -1,7 +1,10 @@
 <?php
+declare( strict_types = 1 );
+
 /**
  * Parser output
  *
+ * @see less-3.13.1.js#Node.prototype.toCSS
  * @private
  */
 class Less_Output {
@@ -23,15 +26,6 @@ class Less_Output {
 	 */
 	public function add( $chunk, $fileInfo = null, $index = 0, $mapLines = null ) {
 		$this->strs[] = $chunk;
-	}
-
-	/**
-	 * Is the output empty?
-	 *
-	 * @return bool
-	 */
-	public function isEmpty() {
-		return count( $this->strs ) === 0;
 	}
 
 	/**

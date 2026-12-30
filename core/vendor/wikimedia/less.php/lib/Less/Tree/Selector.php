@@ -1,24 +1,38 @@
 <?php
+declare( strict_types = 1 );
+
 /**
  * @private
  */
 class Less_Tree_Selector extends Less_Tree {
 
+	/** @var Less_Tree_Element[] */
 	public $elements;
+	/** @var Less_Tree_Condition|null */
 	public $condition;
+	/** @var Less_Tree_Extend[] */
 	public $extendList = [];
-	public $_css;
+	/** @var int|null */
 	public $index;
+	/** @var bool */
 	public $evaldCondition = false;
+	/** @var array|null */
 	public $currentFileInfo = [];
+	/** @var null|bool */
 	public $isReferenced;
+	/** @var null|bool */
 	public $mediaEmpty;
 
+	/** @var int */
 	public $elements_len = 0;
 
+	/** @var string[] */
 	public $_oelements;
+	/** @var array<string,true> */
 	public $_oelements_assoc;
+	/** @var int */
 	public $_oelements_len;
+	/** @var bool */
 	public $cacheable = true;
 
 	/**
@@ -96,18 +110,21 @@ class Less_Tree_Selector extends Less_Tree {
 
 		foreach ( $this->elements as $v ) {
 
-			$css .= $v->combinator;
-			if ( !$v->value_is_object ) {
+			$css .= $v->combinatorVal;
+			if ( !( $v->value instanceof Less_Tree ) ) {
 				$css .= $v->value;
 				continue;
 			}
 
-			if ( isset( $v->value->value ) && !is_object( $v->value->value ) ) {
+			// @phan-suppress-next-line PhanUndeclaredProperty
+			if ( isset( $v->value->value ) && is_scalar( $v->value->value ) ) {
+				// @phan-suppress-next-line PhanUndeclaredProperty
 				$css .= $v->value->value;
 				continue;
 			}
 
 			if ( ( $v->value instanceof Less_Tree_Selector || $v->value instanceof Less_Tree_Variable )
+				// @phan-suppress-next-line PhanUndeclaredProperty
 				|| !is_string( $v->value->value ) ) {
 				$this->cacheable = false;
 				return;
@@ -131,7 +148,7 @@ class Less_Tree_Selector extends Less_Tree {
 		return !$this->mediaEmpty &&
 			count( $this->elements ) === 1 &&
 			$this->elements[0]->value === '&' &&
-			( $this->elements[0]->combinator === ' ' || $this->elements[0]->combinator === '' );
+			( $this->elements[0]->combinatorVal === ' ' || $this->elements[0]->combinatorVal === '' );
 	}
 
 	public function compile( $env ) {
@@ -142,7 +159,7 @@ class Less_Tree_Selector extends Less_Tree {
 
 		$extendList = [];
 		foreach ( $this->extendList as $el ) {
-			$extendList[] = $el->compile( $el );
+			$extendList[] = $el->compile( $env );
 		}
 
 		$evaldCondition = false;
@@ -154,15 +171,15 @@ class Less_Tree_Selector extends Less_Tree {
 	}
 
 	/**
-	 * @see Less_Tree::genCSS
+	 * @see less-3.13.1.js#Selector.prototype.genCSS
 	 */
-	public function genCSS( $output, $firstSelector = true ) {
-		if ( !$firstSelector && $this->elements[0]->combinator === "" ) {
+	public function genCSS( ?Less_Environment $context, $output ) {
+		if ( ( !$context || !$context->firstSelector ) && $this->elements[0]->combinatorVal === "" ) {
 			$output->add( ' ', $this->currentFileInfo, $this->index );
 		}
 
 		foreach ( $this->elements as $element ) {
-			$element->genCSS( $output );
+			$element->genCSS( $context, $output );
 		}
 	}
 

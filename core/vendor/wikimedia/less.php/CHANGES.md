@@ -1,5 +1,117 @@
 # Changelog
 
+## v5.5.2
+
+Fixed:
+* SECURITY: Less_Cache: Limit unserialization via allowed_classes (Gergő Tisza) [T436720](https://phabricator.wikimedia.org/T436720)
+* Less_Cache: Remove base_convert() from cache filename to fix "PHP Notice: Input number is larger than PHP_INT_MAX" on PHP 8.6 (Umherirrender) [T446614](https://phabricator.wikimedia.org/T446614)
+* Less_Parser: Faster parseEntitiesCall by peeking char before regex (Timo Tijhof)
+
+## v5.5.1
+
+Fixed:
+* Less_Parser: Fix SetImportDirs() type hint to accept callable without string key (Timo Tijhof)
+
+## v5.5.0
+
+Added:
+* Add support for CSS4 `#RRGGBBAA` colors. (Hannah Okwelum) [T403056](https://phabricator.wikimedia.org/T403056)
+* Add support for native CSS color functions including with CSS variables. (Hannah Okwelum) [T405815](https://phabricator.wikimedia.org/T405815)
+
+Fixed:
+* Fix "PHP Warning: Using null as the key parameter for array_key_exists" on PHP 8.5. (del72683) [T410596](https://phabricator.wikimedia.org/T410596)
+* Fix interpolation of string with number followed by underscore. (Timo Tijhof) [Less.js #2462](https://github.com/less/less.js/issues/2462)
+* Fix "PHP Warning: Using null as an array offset" on PHP 8.5 in Less_Functions. (Hannah Okwelum) [T411398](https://phabricator.wikimedia.org/T411398)
+* Fix "PHP Warning: Using null as an array offset" on PHP 8.5 in Less_ImportVisitor. (Hannah Okwelum) [T411400](https://phabricator.wikimedia.org/T411400)
+* Fix "PHP Warning: ord(): Providing an empty string is deprecated" on PHP 8.5. (Hannah Okwelum) [T411397](https://phabricator.wikimedia.org/T411397)
+
+## v5.4.0
+
+Added:
+* Add support for Logical Functions `if()` and `boolean()`. (Hannah Okwelum) [T393383](https://phabricator.wikimedia.org/T393383)
+
+Changed:
+* Remove support for PHP 7.4 and 8.0. Raise requirement to PHP 8.1+. (James D. Forrester)
+
+## v5.3.1
+
+Fixed:
+* Fix "PHP Warning: Undefined property $value" in `extract()`. (Timo Tijhof) [T391735](https://phabricator.wikimedia.org/T391735)
+
+## v5.3.0
+
+Added:
+* Less_Parser: Add `cache_incremental` option. Set this to false via `Less_Cache` to use the fast whole-output cache without the memory-intensive incremental cache. (Timo Tijhof)
+
+Deprecated:
+* Deprecate `Less_Cache::CheckCacheDir()` as public method. This is called automatically.
+* Deprecate `Less_Cache::CleanCache()` as public method. This is called automatically.
+* Deprecate `Less_Parser::SetCacheDir()`. Set the `cache_dir` option, or use `Less_Cache::SetCacheDir()` instead.
+
+## v5.2.2
+
+Fixed:
+* Fix ParseError on CSS variable when there is no trailing semicolon (Hannah Okwelum) [T386077](https://phabricator.wikimedia.org/T386077)
+* Support functions calls in CSS variable value after first comma (Hannah Okwelum) [T386079](https://phabricator.wikimedia.org/T386079)
+
+## v5.2.1
+
+Fixed:
+* Fix un-parenthesized nested operation via a variable (Hannah Okwelum) [T386074](https://phabricator.wikimedia.org/T386074)
+* Faster Less_Visitor_joinSelector by skipping Declaration blocks (ubermanu)
+
+## v5.2.0
+
+Added:
+* Add support for BrianHenryIE/strauss codemod in Less_Visitor (Stefan Warnat)
+
+Fixed:
+* Fix "PHP Warning: Undefined array key currentUri" when using `@import (inline)` (tck) [T380641](https://phabricator.wikimedia.org/T380641)
+* Fix "PHP Warning: Implicit conversion from float to int" on PHP 8.1 when using `hsv()` (Peter Knut)
+* Less_Visitor: Faster class mapping in `visitObj`  by using inline cache (Thiemo Kreuz)
+
+## v5.1.2
+
+Fixed:
+* Less_Functions: Fix "PHP Warning: Implicitly nullable parameter" on PHP 8.4 (Reedy) [T376276](https://phabricator.wikimedia.org/T376276)
+
+## v5.1.1
+
+Fixed:
+* Fix compiling of PHP-injected variables with false, null or empty string (Hannah Okwelum)
+
+## v5.1.0
+
+Added:
+* Add support for property acessors (Piotr Miazga) [T368408](https://phabricator.wikimedia.org/T368408)
+* Increase parsing flexibility around at-rule blocks and custom properties (Piotr Miazga) [T368408](https://phabricator.wikimedia.org/T368408)
+* Add support for Namespaces and Accessors (Piotr Miazga) [T368409](https://phabricator.wikimedia.org/T368409)
+
+Fixed:
+* Fix parse error when opacity is set to zero in `alpha()` function (Hannah Okwelum) [T371606](https://phabricator.wikimedia.org/T371606)
+
+## v5.0.0
+
+Added:
+* Add support for Lessjs 3.5.0 `calc()` exception (Piotr Miazga) [T367186](https://phabricator.wikimedia.org/T367186)
+* Add support for CSS Grid syntax (Dringsim) [T288498](https://phabricator.wikimedia.org/T288498)
+* Add support for `\9` escapes in CSS keyword (Dringsim) [T288498](https://phabricator.wikimedia.org/T288498)
+* Add Less_Parser "math" option, renamed from strictMath (Hannah Okwelum) [T366445](https://phabricator.wikimedia.org/T366445)
+
+Changed:
+* Change Less_Parser "math" default from "always" to "parens-division" (Hannah Okwelum) [T366445](https://phabricator.wikimedia.org/T366445)
+* Change `Less_Version::less_version` to "3.13.3". This end compatibility support of Less.js 2.5.3.
+  Less.php 5.0 and later will target Less.js 3.13.1 behaviour instead. (Piotr Miazga)
+
+Removed:
+* Remove `import_callback` Less_Parser option (Hannah Okwelum)
+* Remove backtick evaluation inside quoted strings (Bartosz Dziewoński)
+* Remove `Less_Parser::AllParsedFiles()` (Hannah Okwelum)
+* Remove Less_Parser->SetInput() public method, now private (Hannah Okwelum)
+* Remove Less_Parser->CacheFile() public method, now private (Hannah Okwelum)
+* Remove Less_Parser->UnsetInput() public method, now private (Hannah Okwelum)
+* Remove Less_Parser->save() public method, now private (Hannah Okwelum)
+
 ## v4.4.1
 
 Fixed:
@@ -118,9 +230,8 @@ Fixed:
 
 ## v3.2.0
 
-* Fix "Implicit conversion" PHP 8.1 warnings (Ayokunle Odusan)
-* Fix "Creation of dynamic property" PHP 8.2 warnings (Bas Couwenberg)
-* Fix "Creation of dynamic property" PHP 8.2 warnings (Rajesh Kumar)
+* Fix "PHP Warning: Implicit conversion" on PHP 8.1 (Ayokunle Odusan)
+* Fix "PHP Warning: Creation of dynamic property" on PHP 8.2 (Bas Couwenberg, Rajesh Kumar)
 * Tree_Url: Add support for "Url" type to `Parser::getVariables()` (ciroarcadio) [#51](https://github.com/wikimedia/less.php/pull/51)
 * Tree_Import: Add support for importing URLs without file extension (Timo Tijhof) [#27](https://github.com/wikimedia/less.php/issues/27)
 
@@ -164,22 +275,22 @@ Library forked by Wikimedia, from [oyejorge/less.php](https://github.com/oyejorg
 
 ## v1.7.0.12
 
-* set bin/lessc bit executable
-* Add `gettingVariables` method to `Less_Parser`
+* Fix `bin/lessc` to have executable bit (regression from v1.7.0.10)
+* Add `Less_Parser::getVariables` method [oyejorge #258](https://github.com/oyejorge/less.php/issues/258)
 
 ## v1.7.0.11
 
-* Fix realpath issue (windows)
-* Set Less_Tree_Call property back to public ( Fix 258 266 267 issues from oyejorge/less.php)
+* Fix realpath issue on Windows
+* Change Less_Tree_Call property back to public (protected since v1.7.0.2) [oyejorge #324](https://github.com/oyejorge/less.php/pull/324)
 
 ## v1.7.0.10
 
-* Add indentation option
-* Add `optional` modifier for `@import`
+* Less_Parser: Add `indentation` option
+* Add support for `optional` modifier to `@import`
 * Fix $color in Exception messages
-* take relative-url into account when building the cache filename
+* Fix cache filename to take relative-url into account [oyejorge #295](https://github.com/oyejorge/less.php/pull/295)
 * urlArgs should be string no array()
-* fix missing on NameValue type [#269](https://github.com/oyejorge/less.php/issues/269)
+* Fix missing on NameValue type [oyejorge #269](https://github.com/oyejorge/less.php/issues/269)
 
 ## v1.7.0.9
 

@@ -1,10 +1,14 @@
 <?php
+declare( strict_types = 1 );
+
 /**
  * @private
  */
 class Less_Tree_DefaultFunc {
 
+	/** @var string|null */
 	private static $error_;
+	/** @var int|null */
 	private static $value_;
 
 	public static function compile() {
