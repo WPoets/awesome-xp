@@ -75,14 +75,19 @@ if(!class_exists('WPASM_Search') && !class_exists('Awesome_Meta_Search')) {
 			// clause. We deliberately do NOT re-insert the raw search term
 			// ($wp->query_vars['s']) here: doing so would splice unescaped request
 			// input straight into the query (SQL injection).
-			$posts = preg_quote( $wpdb->posts, '#' );
-			$where = preg_replace(
-				'#(' . $posts . '\.post_title LIKE (\'(?:[^\'\\\\]|\\\\.)*\'))#i',
+			// The string-literal matcher accepts both escaping styles wpdb may
+			// emit: backslash escapes (\') in the default mode and doubled
+			// quotes ('') under NO_BACKSLASH_ESCAPES.
+			$posts   = preg_quote( $wpdb->posts, '#' );
+			$patched = preg_replace(
+				'#(' . $posts . '\.post_title LIKE (\'(?:[^\'\\\\]|\\\\.|\'\')*\'))#i',
 				'$1 OR ' . $wpdb->postmeta . '.meta_value LIKE $2',
 				$where
 			);
 
-			return $where;
+			// preg_replace returns null on a PCRE runtime failure; keep the
+			// original (valid) WHERE clause rather than handing WP_Query null.
+			return ( null === $patched ) ? $where : $patched;
 		}
 
 		/**
