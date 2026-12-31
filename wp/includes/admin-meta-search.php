@@ -63,16 +63,31 @@ if(!class_exists('WPASM_Search') && !class_exists('Awesome_Meta_Search')) {
 		 * @return string
 		 */
 		public static function posts_where( $where ) {
-			global $wpdb, $wp;
+			global $wpdb;
 
 			if ( ! self::_is_active() ) {
 				return $where;
 			}
 
-			$where = preg_replace( "/($wpdb->posts.post_title LIKE '%{$wp->query_vars['s']}%')/i", "$0 OR $wpdb->postmeta.meta_value LIKE '%{$wp->query_vars['s']}%' ", $where );
-			//$where .= " OR ( $wpdb->postmeta.meta_value LIKE '%{$wp->query_vars['s']}%' ) ";
+			// WordPress core has already built the post_title search clause in
+			// $where with the term properly escaped. Locate that clause and reuse
+			// its exact escaped string literal for a matching postmeta.meta_value
+			// clause. We deliberately do NOT re-insert the raw search term
+			// ($wp->query_vars['s']) here: doing so would splice unescaped request
+			// input straight into the query (SQL injection).
+			// The string-literal matcher accepts both escaping styles wpdb may
+			// emit: backslash escapes (\') in the default mode and doubled
+			// quotes ('') under NO_BACKSLASH_ESCAPES.
+			$posts   = preg_quote( $wpdb->posts, '#' );
+			$patched = preg_replace(
+				'#(' . $posts . '\.post_title LIKE (\'(?:[^\'\\\\]|\\\\.|\'\')*\'))#i',
+				'$1 OR ' . $wpdb->postmeta . '.meta_value LIKE $2',
+				$where
+			);
 
-			return $where;
+			// preg_replace returns null on a PCRE runtime failure; keep the
+			// original (valid) WHERE clause rather than handing WP_Query null.
+			return ( null === $patched ) ? $where : $patched;
 		}
 
 		/**
